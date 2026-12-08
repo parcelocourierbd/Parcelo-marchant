@@ -1,0 +1,554 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:dropdown_search/dropdown_search.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:get/get.dart';
+import 'package:http/http.dart' as http;
+import '../../GlobalUtils/data_parser.dart';
+import '../../core/i18n.dart';
+import '../../Models/charge_model.dart';
+import '../../Models/quick_tech_customer_info_model.dart';
+import '../../Network/MerchantNetwork.dart';
+import '../../Network/calculate_services.dart';
+import '../../design/app_theme.dart';
+import '../../design/widgets.dart';
+import '../Parcel/models/districts_model.dart';
+import '../Parcel/models/get_area_model.dart';
+import '../Parcel/services/districts_service.dart';
+import '../Parcel/services/get_are_service.dart';
+import '../controller/quick_tech_news_contorller.dart';
+import 'message_parser.dart';
+
+/// New "Create order" screen. Uses exactly the same endpoints and payload
+/// mapping as the old QuickTechIT_CreateParcel (kept untouched as a fallback):
+///   GET  api/merchant/delivery-items          -> services / items / packages
+///   GET  api/merchant/get_district_by_package_id/{package}
+///   GET  api/merchant/get_area/{district}
+///   POST api/merchant/delivery-charge/calculate (costCalculateService)
+///   POST api/merchant/api-parcel/create        (createRedBugParcel)
+class CreateOrderScreen extends StatefulWidget {
+  const CreateOrderScreen({super.key});
+
+  @override
+  State<CreateOrderScreen> createState() => _CreateOrderScreenState();
+}
+
+class _CreateOrderScreenState extends State<CreateOrderScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _news = Get.put(QuickTechNewsController());
+
+  final _name = TextEditingController();
+  final _phone = TextEditingController();
+  final _address = TextEditingController();
+  final _weight = TextEditingController();
+  final _cod = TextEditingController(text: '0');
+  final _merchantOrderId = TextEditingController(); // sent as invoice_id
+  final _lot = TextEditingController();
+  final _note = TextEditingController();
+  final _itemDesc = TextEditingController();
+  int _qty = 1;
+
+  List<dynamic> _services = [];
+  List<dynamic> _items = [];
+  List<dynamic> _packages = [];
+  int? _serviceId;
+  int? _itemId;
+  int _itemCharge = 0;
+  int? _packageId;
+
+  List<DistrictList> _districts = [];
+  List<AreaList> _areas = [];
+  int? _districtId;
+  int? _areaId;
+  String? _districtName;
+  String? _areaName;
+  Key _districtKey = UniqueKey();
+  Key _areaKey = UniqueKey();
+
+  ChargeCalculateModel? _charge;
+  bool _calculating = false;
+  bool _loadingOptions = true;
+  String? _optionsError;
+  Timer? _debounce;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadOptions();
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    for (final c in [_name, _phone, _address, _weight, _cod, _merchantOrderId, _lot, _note, _itemDesc]) {
+      c.dispose();
+    }
+    super.dispose();
+    _news.customerInfoData.value = QuickTechCustomerInfoModel();
+  }
+
+  Future<void> _loadOptions() async {
+    setState(() {
+      _loadingOptions = true;
+      _optionsError = null;
+    });
+    try {
+      final r = await http.get(Uri.parse('${MerchantNetwork.rootUrl}api/merchant/delivery-items'));
+      if (r.statusCode != 200) throw Exception('status ${r.statusCode}');
+      final data = json.decode(r.body) as Map<String, dynamic>;
+      if (!mounted) return;
+      setState(() {
+        _services = data['services'] ?? [];
+        _items = data['items'] ?? [];
+        _packages = data['packages'] ?? [];
+        if (_services.isNotEmpty) _serviceId = DataParser.toInt(_services[0]['id']);
+        if (_items.isNotEmpty) {
+          _itemId = DataParser.toInt(_items[0]['id']);
+          _itemCharge = DataParser.toInt(_items[0]['charge']) ?? 0;
+        }
+        _loadingOptions = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loadingOptions = false;
+        _optionsError = 'Could not load delivery options.';
+      });
+    }
+  }
+
+  void _scheduleCharge() {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 500), _calcCharge);
+  }
+
+  Future<void> _calcCharge() async {
+    if (_serviceId == null || _packageId == null || _itemId == null) {
+      if (_charge != null && mounted) setState(() => _charge = null);
+      return;
+    }
+    setState(() => _calculating = true);
+    try {
+      final res = await costCalculateService(
+        service: _serviceId.toString(),
+        packId: _packageId.toString(),
+        cod: _cod.text.trim().isEmpty ? '0' : _cod.text.trim(),
+        weightId: _weight.text.trim().isEmpty ? '0' : _weight.text.trim(),
+        item: _itemId.toString(),
+      );
+      if (mounted) setState(() => _charge = res);
+    } catch (_) {
+      // keep previous value; user can still submit
+    } finally {
+      if (mounted) setState(() => _calculating = false);
+    }
+  }
+
+  Future<void> _loadDistricts() async {
+    if (_packageId == null) return;
+    try {
+      final m = await DistrictsService().fetchDistricts(divisionId: _packageId!, isFromRegister: false);
+      if (mounted) setState(() => _districts = m.districtList ?? []);
+    } catch (_) {}
+  }
+
+  Future<void> _loadAreas() async {
+    if (_districtId == null) return;
+    try {
+      final m = await GetAreaService().fetchGetArea(districtId: _districtId!);
+      if (mounted) setState(() => _areas = m.areaList ?? []);
+    } catch (_) {}
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    await MerchantNetwork().createRedBugParcel(
+      cod: _cod.text,
+      selfPrice: _merchantOrderId.text,
+      recipientName: _name.text,
+      address: _address.text,
+      phone: _phone.text,
+      lot: _lot.text.isNotEmpty ? _lot.text : '1',
+      parcelWeight: _weight.text,
+      note: _composeNote(),
+      item: _itemId.toString(),
+      service: _serviceId.toString(),
+      districtId: _districtId?.toString(),
+      areaId: _areaId?.toString(),
+      package: _packageId.toString(),
+    );
+  }
+
+  /// The create API has no quantity / item-description fields, so they are
+  /// put in front of the note where the delivery agent will see them.
+  String _composeNote() {
+    final parts = <String>[];
+    if (_qty > 1) parts.add('Qty: $_qty');
+    if (_itemDesc.text.trim().isNotEmpty) parts.add('Items: ${_itemDesc.text.trim()}');
+    if (_note.text.trim().isNotEmpty) parts.add(_note.text.trim());
+    return parts.join(' | ');
+  }
+
+  Future<void> _quickFill() async {
+    final ctl = TextEditingController();
+    final text = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Quick fill from message'),
+        content: TextField(
+          controller: ctl,
+          maxLines: 6,
+          decoration: const InputDecoration(
+              hintText: 'Paste the customer message: name, phone, address, amount'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(c, ctl.text), child: const Text('Fill')),
+        ],
+      ),
+    );
+    if (text == null || text.trim().isEmpty) return;
+    final r = MessageParser.parse(text);
+    setState(() {
+      if (r.name != null) _name.text = r.name!;
+      if (r.phone != null) {
+        _phone.text = r.phone!;
+        _news.getCustomerData(number: r.phone!);
+      }
+      if (r.address != null) _address.text = r.address!;
+      if (r.amount != null) _cod.text = r.amount!;
+    });
+    _scheduleCharge();
+    Get.snackbar('Filled', 'Please check every field before saving.',
+        snackPosition: SnackPosition.BOTTOM);
+  }
+
+  // ---- UI ----------------------------------------------------------------
+  @override
+  Widget build(BuildContext context) {
+    return Theme(
+      data: AppTheme.light(),
+      child: Scaffold(
+        appBar: AppBar(title: Text(I18n.tr('Create new order'))),
+        body: _loadingOptions
+            ? const Center(child: CircularProgressIndicator())
+            : _optionsError != null
+                ? Center(
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Text(_optionsError!),
+                      const SizedBox(height: 8),
+                      OutlinedButton(onPressed: _loadOptions, child: const Text('Retry')),
+                    ]),
+                  )
+                : Form(
+                    key: _formKey,
+                    child: ListView(
+                      padding: const EdgeInsets.all(AppTokens.gap),
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: _quickFill,
+                          icon: const Icon(Icons.auto_fix_high),
+                          label: const Text('Quick fill from message'),
+                        ),
+                        const SizedBox(height: 12),
+                        _section(I18n.tr('Delivery details'), [
+                          _label('Delivery service'),
+                          _dropdown(_services, _serviceId, (v) {
+                            setState(() => _serviceId = v);
+                            _scheduleCharge();
+                          }),
+                          const SizedBox(height: 12),
+                          _label('Item type'),
+                          _dropdown(_items, _itemId, (v) {
+                            final it = _items.firstWhere((e) => DataParser.toInt(e['id']) == v);
+                            setState(() {
+                              _itemId = v;
+                              _itemCharge = DataParser.toInt(it['charge']) ?? 0;
+                            });
+                            _scheduleCharge();
+                          }),
+                          const SizedBox(height: 12),
+                          _label('Merchant order ID (optional)'),
+                          TextFormField(
+                            controller: _merchantOrderId,
+                            decoration: const InputDecoration(hintText: 'Your own order / invoice number'),
+                          ),
+                        ]),
+                        const SizedBox(height: 12),
+                        _section(I18n.tr('Recipient'), [
+                          _label('Phone'),
+                          TextFormField(
+                            controller: _phone,
+                            keyboardType: TextInputType.phone,
+                            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                            decoration: const InputDecoration(hintText: '01XXXXXXXXX'),
+                            validator: (v) {
+                              if (v == null || v.isEmpty) return 'Enter the phone number';
+                              if (v.length != 11) return 'Phone number must be 11 digits';
+                              return null;
+                            },
+                            onChanged: (v) {
+                              if (v.trim().length == 11) {
+                                _news.getCustomerData(number: v);
+                              } else {
+                                _news.customerInfoData.value = QuickTechCustomerInfoModel();
+                              }
+                            },
+                          ),
+                          Obx(() {
+                            final c = _news.customerInfoData.value;
+                            if (c.delivered == null) return const SizedBox.shrink();
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Row(children: [
+                                StatusChip('Delivered ${c.delivered}', tone: ChipTone.success),
+                                const SizedBox(width: 8),
+                                StatusChip('Returned ${c.returned}', tone: ChipTone.danger),
+                              ]),
+                            );
+                          }),
+                          const SizedBox(height: 12),
+                          _label('Name'),
+                          TextFormField(
+                            controller: _name,
+                            textCapitalization: TextCapitalization.words,
+                            decoration: const InputDecoration(hintText: 'Recipient name'),
+                            validator: (v) => (v == null || v.trim().isEmpty) ? 'Enter the name' : null,
+                          ),
+                          const SizedBox(height: 12),
+                          _label('Address'),
+                          TextFormField(
+                            controller: _address,
+                            maxLines: 3,
+                            decoration: const InputDecoration(hintText: 'Full address'),
+                            validator: (v) => (v == null || v.trim().isEmpty) ? 'Enter the address' : null,
+                          ),
+                          const SizedBox(height: 12),
+                          _label('Delivery zone'),
+                          _dropdown(_packages, _packageId, (v) async {
+                            setState(() {
+                              _packageId = v;
+                              _districts = [];
+                              _areas = [];
+                              _districtId = _areaId = null;
+                              _districtName = _areaName = null;
+                              _districtKey = UniqueKey();
+                              _areaKey = UniqueKey();
+                            });
+                            _scheduleCharge();
+                            await _loadDistricts();
+                          }, hint: 'Select zone', required: true),
+                          const SizedBox(height: 12),
+                          _label('District (optional)'),
+                          _search(
+                            key: _districtKey,
+                            hint: 'Select district',
+                            selected: _districtName,
+                            source: () async {
+                              if (_packageId == null) return [];
+                              if (_districts.isEmpty) await _loadDistricts();
+                              return _districts.where((e) => e.name != null).map((e) => e.name!).toList();
+                            },
+                            onPick: (v) async {
+                              if (v == null) return;
+                              final d = _districts.firstWhere((e) => e.name == v);
+                              setState(() {
+                                _districtName = v;
+                                _districtId = DataParser.toInt(d.id);
+                                _areas = [];
+                                _areaId = null;
+                                _areaName = null;
+                                _areaKey = UniqueKey();
+                              });
+                              await _loadAreas();
+                            },
+                          ),
+                          const SizedBox(height: 12),
+                          _label('Police station (optional)'),
+                          _search(
+                            key: _areaKey,
+                            hint: 'Select police station',
+                            selected: _areaName,
+                            source: () async {
+                              if (_districtId == null) return [];
+                              if (_areas.isEmpty) await _loadAreas();
+                              return _areas.where((e) => e.name != null).map((e) => e.name!).toList();
+                            },
+                            onPick: (v) {
+                              if (v == null) return;
+                              final a = _areas.firstWhere((e) => e.name == v);
+                              setState(() {
+                                _areaName = v;
+                                _areaId = DataParser.toInt(a.id);
+                              });
+                            },
+                          ),
+                        ]),
+                        const SizedBox(height: 12),
+                        _section(I18n.tr('Parcel'), [
+                          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Expanded(
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                _label('Weight (kg)'),
+                                TextFormField(
+                                  controller: _weight,
+                                  keyboardType: TextInputType.number,
+                                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                                  decoration: const InputDecoration(hintText: 'e.g. 1'),
+                                  onChanged: (_) => _scheduleCharge(),
+                                  validator: (v) => (v == null || v.isEmpty) ? 'Enter weight' : null,
+                                ),
+                              ]),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                _label('Lot no. (optional)'),
+                                TextFormField(
+                                  controller: _lot,
+                                  keyboardType: TextInputType.number,
+                                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                                  decoration: const InputDecoration(hintText: '1'),
+                                ),
+                              ]),
+                            ),
+                          ]),
+                          const SizedBox(height: 12),
+                          _label('Item description (optional)'),
+                          TextFormField(
+                            controller: _itemDesc,
+                            decoration: const InputDecoration(hintText: 'Item names and prices'),
+                          ),
+                          const SizedBox(height: 12),
+                          _label('Quantity'),
+                          Row(children: [
+                            IconButton.outlined(
+                              onPressed: _qty > 1 ? () => setState(() => _qty--) : null,
+                              icon: const Icon(Icons.remove),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 18),
+                              child: Text('$_qty', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                            ),
+                            IconButton.outlined(
+                              onPressed: () => setState(() => _qty++),
+                              icon: const Icon(Icons.add),
+                            ),
+                          ]),
+                          const SizedBox(height: 12),
+                          _label('Amount to collect (৳)'),
+                          TextFormField(
+                            controller: _cod,
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                            decoration: const InputDecoration(hintText: 'Including delivery charge'),
+                            onChanged: (_) => _scheduleCharge(),
+                            validator: (v) => (v == null || v.isEmpty) ? 'Enter the amount' : null,
+                          ),
+                          const SizedBox(height: 12),
+                          _label('Special instructions (optional)'),
+                          TextFormField(
+                            controller: _note,
+                            maxLines: 3,
+                            decoration: const InputDecoration(hintText: 'Note for the delivery agent'),
+                          ),
+                        ]),
+                        const SizedBox(height: 12),
+                        _costCard(),
+                        const SizedBox(height: 16),
+                        Row(children: [
+                          Expanded(child: ElevatedButton(onPressed: _submit, child: Text(I18n.tr('Save order')))),
+                          const SizedBox(width: 12),
+                          Expanded(child: OutlinedButton(onPressed: () => Get.back(), child: Text(I18n.tr('Cancel')))),
+                        ]),
+                        const SizedBox(height: 24),
+                      ],
+                    ),
+                  ),
+      ),
+    );
+  }
+
+  Widget _section(String title, List<Widget> children) => AppCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 12),
+          ...children,
+        ]),
+      );
+
+  Widget _label(String t) => Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Text(t, style: const TextStyle(color: AppTokens.textMuted, fontWeight: FontWeight.w600)),
+      );
+
+  Widget _dropdown(List<dynamic> list, int? value, ValueChanged<int?> onChanged,
+      {String hint = 'Select', bool required = false}) {
+    return DropdownButtonFormField<int>(
+      key: ValueKey('dd-$hint-$value'),
+      initialValue: value,
+      isExpanded: true,
+      hint: Text(hint),
+      decoration: const InputDecoration(),
+      validator: (v) => (v == null) ? 'Please select' : null,
+      onChanged: onChanged,
+      items: list
+          .map<DropdownMenuItem<int>>((e) => DropdownMenuItem<int>(
+                value: DataParser.toInt(e['id']),
+                child: Text(e['title'].toString()),
+              ))
+          .toList(),
+    );
+  }
+
+  Widget _search({
+    required Key key,
+    required String hint,
+    required String? selected,
+    required Future<List<String>> Function() source,
+    required ValueChanged<String?> onPick,
+  }) {
+    return DropdownSearch<String>(
+      key: key,
+      selectedItem: selected,
+      items: (filter, _) async {
+        final all = await source();
+        if (filter.isEmpty) return all;
+        return all.where((n) => n.toLowerCase().contains(filter.toLowerCase())).toList();
+      },
+      onChanged: onPick,
+      popupProps: const PopupProps.menu(showSearchBox: true),
+      decoratorProps: DropDownDecoratorProps(decoration: InputDecoration(hintText: hint)),
+    );
+  }
+
+  Widget _costCard() {
+    final cod = double.tryParse(_cod.text) ?? 0;
+    final del = (_charge?.deliveryCharge ?? 0).toDouble();
+    final codFee = (_charge?.codCharge ?? 0).toDouble();
+    String f(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(2);
+    Widget row(String l, String v, {bool bold = false}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 5),
+          child: Row(children: [
+            Expanded(child: Text(l, style: TextStyle(color: bold ? AppTokens.text : AppTokens.textMuted, fontWeight: bold ? FontWeight.w800 : FontWeight.w500))),
+            Text(_calculating ? '...' : v, style: TextStyle(fontWeight: bold ? FontWeight.w800 : FontWeight.w600, fontSize: bold ? 18 : 15)),
+          ]),
+        );
+    return AppCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(I18n.tr('Cost of delivery'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 8),
+        row('Amount to collect', '৳${f(cod)}'),
+        row('Delivery fee', '৳${f(del)}'),
+        row('COD fee', '৳${f(codFee)}'),
+        row('Item charge', '৳$_itemCharge'),
+        const Divider(),
+        row('You receive', '৳${f(cod - (del + codFee))}', bold: true),
+        const SizedBox(height: 6),
+        const Text('Orders placed after 5 PM are processed the next day.',
+            style: TextStyle(fontSize: 12, color: AppTokens.textMuted)),
+      ]),
+    );
+  }
+}
