@@ -69,8 +69,8 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen> {
   String _fmt(DateTime? d) =>
       d == null ? '-' : DateFormat('MMM d, yyyy, hh:mm a').format(d.toLocal());
 
-  String _money(String? v) {
-    final n = num.tryParse(v ?? '');
+  String _money(Object? v) {
+    final n = v is num ? v : num.tryParse(v?.toString() ?? '');
     return n == null ? '৳0' : '৳${NumberFormat.decimalPattern().format(n)}';
   }
 
