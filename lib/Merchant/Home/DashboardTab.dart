@@ -9,6 +9,7 @@ import '../../core/shell_nav.dart';
 import '../../Network/MerchantNetwork.dart';
 import '../../design/app_theme.dart';
 import '../../design/widgets.dart';
+import '../Dashboard/balance/balance_controller.dart';
 import '../Dashboard/balance/balance_details_page.dart';
 import '../Invoices/invoice_repo.dart';
 
@@ -41,6 +42,9 @@ class _DashboardTabState extends State<DashboardTab> {
   Future<InvoiceSummary?>? _lastInvoice;
   DateTime? _updated;
   String? _bankLine;
+  // All-time balance from /api/merchant/balance (not date filtered).
+  num? _due;
+  num? _paidAll;
   final _num = NumberFormat.decimalPattern();
 
   @override
@@ -56,6 +60,7 @@ class _DashboardTabState extends State<DashboardTab> {
     });
     final net = MerchantNetwork();
     _loadBank();
+    _loadBalance();
     final results = await Future.wait([
       net.getMerchantDashboardData(
         type: _range == null ? _filter : 'all',
@@ -73,6 +78,19 @@ class _DashboardTabState extends State<DashboardTab> {
       _updated = DateTime.now();
       _lastInvoice = _loadLastInvoice();
     });
+  }
+
+  Future<void> _loadBalance() async {
+    try {
+      final c = BalanceController();
+      await c.getMerchantBalance();
+      final b = c.balance.value;
+      if (!mounted) return;
+      setState(() {
+        _due = num.tryParse(b.merchantdue ?? '') ?? b.totalamount;
+        _paidAll = num.tryParse(b.merchantPaid ?? '');
+      });
+    } catch (_) {}
   }
 
   Future<void> _loadBank() async {
@@ -130,7 +148,7 @@ class _DashboardTabState extends State<DashboardTab> {
             const SizedBox(height: 12),
             StatTile(
               label: I18n.tr('Upcoming payment'),
-              value: _money(d.merchantUnpaid),
+              value: _money(_due ?? d.merchantUnpaid),
               caption: _bankLine ?? 'Tap to view details or request payment',
               icon: Icons.account_balance_wallet_outlined,
               onTap: () => Get.to(() => BalanceDetails()),
@@ -138,8 +156,8 @@ class _DashboardTabState extends State<DashboardTab> {
             const SizedBox(height: 10),
             StatTile(
               label: I18n.tr('Amount paid'),
-              value: _money(d.merchantPaid),
-              caption: 'Paid out to you so far (selected period)',
+              value: _money(_paidAll ?? d.merchantPaid),
+              caption: 'Paid out to you so far (all time)',
               icon: Icons.check_circle_outline,
             ),
             const SizedBox(height: 10),
