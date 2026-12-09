@@ -259,7 +259,7 @@ class _DashboardTabState extends State<DashboardTab> {
         return Wrap(
           spacing: 10,
           runSpacing: 10,
-          children: [for (final p in parts) SizedBox(width: w, child: _statusTile(p, total))],
+          children: [for (final p in parts) SizedBox(width: w, height: 118, child: _statusTile(p, total))],
         );
       }),
     ]);
@@ -274,7 +274,7 @@ class _DashboardTabState extends State<DashboardTab> {
         borderRadius: BorderRadius.circular(AppTokens.radius),
         border: Border.all(color: p.color, width: 1.6),
       ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
         Row(children: [
           Container(width: 12, height: 12, decoration: BoxDecoration(color: p.color, shape: BoxShape.circle)),
           const SizedBox(width: 8),
@@ -285,7 +285,6 @@ class _DashboardTabState extends State<DashboardTab> {
                 style: const TextStyle(fontWeight: FontWeight.w600)),
           ),
         ]),
-        const SizedBox(height: 8),
         Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
           Text('${p.value}', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
           const SizedBox(width: 8),
@@ -296,10 +295,8 @@ class _DashboardTabState extends State<DashboardTab> {
                 style: const TextStyle(fontSize: 12, color: AppTokens.textMuted)),
           ),
         ]),
-        if (p.amount != null) ...[
-          const SizedBox(height: 4),
-          Text(_money(p.amount), style: const TextStyle(color: AppTokens.textMuted)),
-        ],
+        // Always the same three rows, so every tile has the same layout.
+        Text(p.amount != null ? _money(p.amount) : ' ', style: const TextStyle(color: AppTokens.textMuted)),
       ]),
     );
   }
