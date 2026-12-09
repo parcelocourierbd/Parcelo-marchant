@@ -13,7 +13,7 @@ class DeliveryStatus {
   static const _returned = ['return'];
   static const _cancelled = ['cancel'];
   static const _noEntry = ['no entry', 'noentry', 'no-entry'];
-  static const _risky = ['hold', 'reschedul', 'pending return', 'failed', 'unreachable'];
+  static const _risky = ['hold', 'reschedul', 'pending return', 'return pending', 'failed', 'unreachable'];
 
   static DeliveryGroup groupOf(String title) {
     final t = title.toLowerCase();
