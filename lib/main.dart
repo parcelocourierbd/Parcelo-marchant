@@ -14,7 +14,7 @@ import 'package:percelo_merchant/Merchant/Mission/MissionScreen.dart';
 import 'package:percelo_merchant/Merchant/Orders/CreateOrderScreen.dart';
 import 'package:percelo_merchant/Merchant/Parcel/CreateParcel.dart';
 import 'package:percelo_merchant/Merchant/Parcel/EditParcel.dart';
-import 'package:percelo_merchant/Merchant/Parcel/ParcelDetails.dart';
+import 'package:percelo_merchant/Merchant/Parcel/ParcelDetailScreen.dart';
 import 'package:percelo_merchant/Merchant/Parcel/Parcels.dart';
 import 'package:percelo_merchant/Merchant/Parcel/TrackParcel.dart';
 import 'package:percelo_merchant/Merchant/Parcel/TrackParcelDetails.dart';
@@ -130,7 +130,7 @@ void main() async {
       ),
       GetPage(
         name: '/merchant/parcel/details/:id',
-        page: () => QuickTechIT_ParcelDetails(),
+        page: () => const ParcelDetailScreen(),
       ),
       GetPage(
         name: '/merchant/parcel/edit/:id',
