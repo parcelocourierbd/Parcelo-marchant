@@ -18,6 +18,7 @@ import '../Parcel/models/get_area_model.dart';
 import '../Parcel/services/districts_service.dart';
 import '../Parcel/services/get_are_service.dart';
 import '../controller/quick_tech_news_contorller.dart';
+import 'address_detector.dart';
 import 'message_parser.dart';
 
 /// New "Create order" screen. Uses exactly the same endpoints and payload
@@ -63,6 +64,12 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
   int? _areaId;
   String? _districtName;
   String? _areaName;
+  // Auto-detection of district / police station from the address text.
+  final Map<int, List<DistrictList>> _districtsByPackage = {};
+  Timer? _addrDebounce;
+  bool _showManual = false;
+  bool _manualPicked = false; // user chose by hand: stop overriding
+  String? _detectNote;
   Key _districtKey = UniqueKey();
   Key _areaKey = UniqueKey();
 
@@ -76,11 +83,13 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
   void initState() {
     super.initState();
     _loadOptions();
+    _address.addListener(_onAddressChanged);
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
+    _addrDebounce?.cancel();
     for (final c in [_name, _phone, _address, _weight, _cod, _merchantOrderId, _lot, _note, _itemDesc]) {
       c.dispose();
     }
@@ -161,7 +170,223 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
     } catch (_) {}
   }
 
+  void _onAddressChanged() {
+    _addrDebounce?.cancel();
+    _addrDebounce = Timer(const Duration(milliseconds: 700), _autoDetectArea);
+  }
+
+  Future<List<DistrictList>> _districtsFor(int packageId) async {
+    final cached = _districtsByPackage[packageId];
+    if (cached != null) return cached;
+    try {
+      final m = await DistrictsService().fetchDistricts(divisionId: packageId, isFromRegister: false);
+      return _districtsByPackage[packageId] = m.districtList ?? [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  /// Reads the address box and picks zone, district and police station.
+  Future<void> _autoDetectArea() async {
+    if (!mounted || _manualPicked || _packages.isEmpty) return;
+    final text = _address.text.trim();
+    if (text.length < 6) return;
+    final p = AddressDetector.parse(text);
+
+    // Fill name / phone from a pasted message, only into empty boxes.
+    var changed = false;
+    if (_name.text.trim().isEmpty && p.name != null) {
+      _name.text = p.name!;
+      changed = true;
+    }
+    if (_phone.text.trim().isEmpty && p.phone != null) {
+      _phone.text = p.phone!;
+      _news.getCustomerData(number: p.phone!);
+      changed = true;
+    }
+
+    // Which zones to look in: the chosen one, otherwise all of them.
+    final ids = _packageId != null
+        ? [_packageId!]
+        : _packages.map((e) => DataParser.toInt(e['id'])).whereType<int>().toList();
+
+    int? foundPackage;
+    DistrictList? foundDistrict;
+    for (final id in ids) {
+      final list = await _districtsFor(id);
+      if (!mounted) return;
+      DistrictList? d;
+      if (p.district != null) {
+        d = AddressDetector.best<DistrictList>(p.district!, list, (e) => e.name, loose: true);
+      }
+      d ??= AddressDetector.bestFromTokens<DistrictList>(p.tokens, list, (e) => e.name);
+      if (d != null) {
+        foundPackage = id;
+        foundDistrict = d;
+        break;
+      }
+    }
+
+    if (foundDistrict == null || foundPackage == null) {
+      if (!mounted) return;
+      setState(() {
+        _detectNote = 'Could not detect the area. Please choose it below.';
+        _showManual = true;
+      });
+      return;
+    }
+
+    final districtId = DataParser.toInt(foundDistrict.id);
+    List<AreaList> areas = [];
+    if (districtId != null) {
+      try {
+        areas = (await GetAreaService().fetchGetArea(districtId: districtId)).areaList ?? [];
+      } catch (_) {}
+    }
+    if (!mounted) return;
+
+    AreaList? area;
+    if (p.thana != null) {
+      area = AddressDetector.best<AreaList>(p.thana!, areas, (e) => e.name, loose: true);
+    }
+    area ??= AddressDetector.bestFromTokens<AreaList>(p.tokens, areas, (e) => e.name);
+
+    final packageChanged = _packageId != foundPackage;
+    setState(() {
+      _packageId = foundPackage;
+      _districts = _districtsByPackage[foundPackage] ?? [];
+      _districtId = districtId;
+      _districtName = foundDistrict!.name;
+      _areas = areas;
+      _areaId = area == null ? null : DataParser.toInt(area.id);
+      _areaName = area?.name;
+      _districtKey = UniqueKey();
+      _areaKey = UniqueKey();
+      _detectNote = area == null
+          ? 'District found. Police station not found, please choose it.'
+          : null;
+      _showManual = area == null;
+    });
+    if (packageChanged || changed) _scheduleCharge();
+  }
+
+  String _zoneName() {
+    for (final e in _packages) {
+      if (DataParser.toInt(e['id']) == _packageId) return e['title'].toString();
+    }
+    return '';
+  }
+
+  Widget _areaBlock() {
+    final has = _districtName != null;
+    final summary = has
+        ? [_zoneName(), _districtName, _areaName].where((e) => e != null && e.toString().isNotEmpty).join('  ›  ')
+        : 'Type or paste the address above. Zone, district and police station are filled in automatically.';
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _label('Delivery area'),
+      Container(
+        padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+        decoration: BoxDecoration(
+          color: has ? AppTokens.primarySoft : AppTokens.surface,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: has ? AppTokens.primary : AppTokens.border),
+        ),
+        child: Row(children: [
+          Icon(has ? Icons.check_circle : Icons.location_searching, size: 20, color: has ? AppTokens.primary : AppTokens.textMuted),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(summary,
+                style: TextStyle(
+                    fontWeight: has ? FontWeight.w700 : FontWeight.w400,
+                    color: has ? AppTokens.text : AppTokens.textMuted)),
+          ),
+          TextButton(
+            onPressed: () => setState(() => _showManual = !_showManual),
+            child: Text(_showManual ? 'Hide' : 'Change'),
+          ),
+        ]),
+      ),
+      if (_detectNote != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(_detectNote!, style: const TextStyle(color: AppTokens.danger, fontSize: 12)),
+        ),
+      if (_showManual) ...[
+        const SizedBox(height: 12),
+        _label('Delivery zone'),
+        _dropdown(_packages, _packageId, (v) async {
+          setState(() {
+            _manualPicked = true;
+            _packageId = v;
+            _districts = [];
+            _areas = [];
+            _districtId = _areaId = null;
+            _districtName = _areaName = null;
+            _districtKey = UniqueKey();
+            _areaKey = UniqueKey();
+          });
+          _scheduleCharge();
+          await _loadDistricts();
+        }, hint: 'Select zone', required: true),
+        const SizedBox(height: 12),
+        _label('District (optional)'),
+        _search(
+          key: _districtKey,
+          hint: 'Select district',
+          selected: _districtName,
+          source: () async {
+            if (_packageId == null) return [];
+            if (_districts.isEmpty) await _loadDistricts();
+            return _districts.where((e) => e.name != null).map((e) => e.name!).toList();
+          },
+          onPick: (v) async {
+            if (v == null) return;
+            final d = _districts.firstWhere((e) => e.name == v);
+            setState(() {
+              _manualPicked = true;
+              _districtName = v;
+              _districtId = DataParser.toInt(d.id);
+              _areas = [];
+              _areaId = null;
+              _areaName = null;
+              _areaKey = UniqueKey();
+            });
+            await _loadAreas();
+          },
+        ),
+        const SizedBox(height: 12),
+        _label('Police station (optional)'),
+        _search(
+          key: _areaKey,
+          hint: 'Select police station',
+          selected: _areaName,
+          source: () async {
+            if (_districtId == null) return [];
+            if (_areas.isEmpty) await _loadAreas();
+            return _areas.where((e) => e.name != null).map((e) => e.name!).toList();
+          },
+          onPick: (v) {
+            if (v == null) return;
+            final a = _areas.firstWhere((e) => e.name == v);
+            setState(() {
+              _manualPicked = true;
+              _areaName = v;
+              _areaId = DataParser.toInt(a.id);
+            });
+          },
+        ),
+      ],
+    ]);
+  }
+
   Future<void> _submit() async {
+    if (_packageId == null) {
+      setState(() {
+        _showManual = true;
+        _detectNote = 'Please choose the delivery zone.';
+      });
+      return;
+    }
     if (!_formKey.currentState!.validate()) return;
     await MerchantNetwork().createRedBugParcel(
       cod: _cod.text,
@@ -321,69 +546,13 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                           TextFormField(
                             controller: _address,
                             maxLines: 3,
-                            decoration: const InputDecoration(hintText: 'Full address'),
+                            decoration: const InputDecoration(
+                              hintText: 'Full address, or paste: name, phone, district, thana',
+                            ),
                             validator: (v) => (v == null || v.trim().isEmpty) ? 'Enter the address' : null,
                           ),
                           const SizedBox(height: 12),
-                          _label('Delivery zone'),
-                          _dropdown(_packages, _packageId, (v) async {
-                            setState(() {
-                              _packageId = v;
-                              _districts = [];
-                              _areas = [];
-                              _districtId = _areaId = null;
-                              _districtName = _areaName = null;
-                              _districtKey = UniqueKey();
-                              _areaKey = UniqueKey();
-                            });
-                            _scheduleCharge();
-                            await _loadDistricts();
-                          }, hint: 'Select zone', required: true),
-                          const SizedBox(height: 12),
-                          _label('District (optional)'),
-                          _search(
-                            key: _districtKey,
-                            hint: 'Select district',
-                            selected: _districtName,
-                            source: () async {
-                              if (_packageId == null) return [];
-                              if (_districts.isEmpty) await _loadDistricts();
-                              return _districts.where((e) => e.name != null).map((e) => e.name!).toList();
-                            },
-                            onPick: (v) async {
-                              if (v == null) return;
-                              final d = _districts.firstWhere((e) => e.name == v);
-                              setState(() {
-                                _districtName = v;
-                                _districtId = DataParser.toInt(d.id);
-                                _areas = [];
-                                _areaId = null;
-                                _areaName = null;
-                                _areaKey = UniqueKey();
-                              });
-                              await _loadAreas();
-                            },
-                          ),
-                          const SizedBox(height: 12),
-                          _label('Police station (optional)'),
-                          _search(
-                            key: _areaKey,
-                            hint: 'Select police station',
-                            selected: _areaName,
-                            source: () async {
-                              if (_districtId == null) return [];
-                              if (_areas.isEmpty) await _loadAreas();
-                              return _areas.where((e) => e.name != null).map((e) => e.name!).toList();
-                            },
-                            onPick: (v) {
-                              if (v == null) return;
-                              final a = _areas.firstWhere((e) => e.name == v);
-                              setState(() {
-                                _areaName = v;
-                                _areaId = DataParser.toInt(a.id);
-                              });
-                            },
-                          ),
+                          _areaBlock(),
                         ]),
                         const SizedBox(height: 12),
                         _section(I18n.tr('Parcel'), [
