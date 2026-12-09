@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import '../../Models/MerchantDashboardModel.dart';
 import '../../core/i18n.dart';
+import '../../core/shell_nav.dart';
 import '../../Network/MerchantNetwork.dart';
 import '../../design/app_theme.dart';
 import '../../design/widgets.dart';
@@ -124,6 +125,7 @@ class _DashboardTabState extends State<DashboardTab> {
               ]),
             )
           else if (d != null) ...[
+            _pendingActions(d),
             _insightCard(d),
             const SizedBox(height: 12),
             StatTile(
@@ -226,53 +228,108 @@ class _DashboardTabState extends State<DashboardTab> {
 
   Widget _insightCard(MerchantDashboardModel d) {
     final parts = <_Slice>[
-      _Slice('Delivered', d.deliveredParcel ?? 0, AppTokens.primary),
+      _Slice('Delivered', d.deliveredParcel ?? 0, AppTokens.primary, amount: d.deliveredParcelAmt),
       _Slice('Partial delivery', d.partialDelivered ?? 0, const Color(0xFF7CC4A8)),
-      _Slice('Pending', d.pendingParcel ?? 0, AppTokens.info),
+      _Slice('Pending', d.pendingParcel ?? 0, AppTokens.info, amount: d.pendingParcelAmt),
       _Slice('In review', d.inreview ?? 0, AppTokens.accent),
+      _Slice('On hold', d.totalHold ?? 0, const Color(0xFFFF8A00)),
+      _Slice('Rescheduled', d.rescheduled ?? 0, const Color(0xFF8B5CF6)),
       _Slice('Returned', d.returnmerchant ?? 0, const Color(0xFFE8738A)),
-      _Slice('Cancelled', d.cancelParcel ?? 0, AppTokens.danger),
+      _Slice('Cancelled', d.cancelParcel ?? 0, AppTokens.danger, amount: d.cancelParcelAmt),
     ];
     final total = d.placepercel ?? parts.fold<int>(0, (s, p) => s + p.value);
-    return AppCard(
-      child: Column(children: [
-        SizedBox(
-          height: 200,
+    return Column(children: [
+      AppCard(
+        child: SizedBox(
+          height: 210,
           child: Stack(alignment: Alignment.center, children: [
             CustomPaint(size: const Size.square(200), painter: _DonutPainter(parts)),
             Column(mainAxisSize: MainAxisSize.min, children: [
-              Text(I18n.tr('Total orders'), style: TextStyle(color: AppTokens.textMuted)),
+              Text(I18n.tr('Total orders'), style: const TextStyle(color: AppTokens.textMuted)),
               Text(_num.format(total), style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
               Text(_money(d.totalAmt), style: const TextStyle(color: AppTokens.textMuted)),
             ]),
           ]),
         ),
-        const SizedBox(height: 12),
-        for (final p in parts)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Row(children: [
-              Container(width: 12, height: 12, decoration: BoxDecoration(color: p.color, shape: BoxShape.circle)),
-              const SizedBox(width: 10),
-              Expanded(child: Text(p.label)),
-              Text('${p.value}', style: const TextStyle(fontWeight: FontWeight.w700)),
-            ]),
+      ),
+      const SizedBox(height: 10),
+      // One bordered tile per status, two per row.
+      LayoutBuilder(builder: (context, c) {
+        final w = (c.maxWidth - 10) / 2;
+        return Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [for (final p in parts) SizedBox(width: w, child: _statusTile(p, total))],
+        );
+      }),
+    ]);
+  }
+
+  Widget _statusTile(_Slice p, int total) {
+    final pct = total == 0 ? 0.0 : p.value / total * 100;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppTokens.surface,
+        borderRadius: BorderRadius.circular(AppTokens.radius),
+        border: Border.all(color: p.color, width: 1.6),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Container(width: 12, height: 12, decoration: BoxDecoration(color: p.color, shape: BoxShape.circle)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(p.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w600)),
           ),
-        const Divider(height: 24),
-        _line('Delivered amount', _money(d.deliveredParcelAmt)),
-        _line('Pending amount', _money(d.pendingParcelAmt)),
-        _line('Cancelled amount', _money(d.cancelParcelAmt)),
+        ]),
+        const SizedBox(height: 8),
+        Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+          Text('${p.value}', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+          const SizedBox(width: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(color: AppTokens.bg, borderRadius: BorderRadius.circular(6)),
+            child: Text('${pct.toStringAsFixed(pct == pct.roundToDouble() ? 0 : 1)}%',
+                style: const TextStyle(fontSize: 12, color: AppTokens.textMuted)),
+          ),
+        ]),
+        if (p.amount != null) ...[
+          const SizedBox(height: 4),
+          Text(_money(p.amount), style: const TextStyle(color: AppTokens.textMuted)),
+        ],
       ]),
     );
   }
 
-  Widget _line(String l, String v) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 3),
-        child: Row(children: [
-          Expanded(child: Text(l, style: const TextStyle(color: AppTokens.textMuted))),
-          Text(v, style: const TextStyle(fontWeight: FontWeight.w700)),
+  Widget _pendingActions(MerchantDashboardModel d) {
+    final returns = d.returnPending ?? 0;
+    if (returns == 0) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: AppCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Pending actions', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 10),
+          InkWell(
+            onTap: () => ShellNav.tab.value = 3,
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: AppTokens.warnSoft, borderRadius: BorderRadius.circular(10)),
+              child: Row(children: [
+                const Icon(Icons.assignment_return_outlined, color: AppTokens.accent),
+                const SizedBox(width: 10),
+                Expanded(child: Text('$returns return requested', style: const TextStyle(fontWeight: FontWeight.w600))),
+                const Icon(Icons.chevron_right),
+              ]),
+            ),
+          ),
         ]),
-      );
+      ),
+    );
+  }
 
   Widget _lastInvoiceCard() {
     return FutureBuilder<InvoiceSummary?>(
@@ -306,7 +363,8 @@ class _Slice {
   final String label;
   final int value;
   final Color color;
-  _Slice(this.label, this.value, this.color);
+  final int? amount;
+  _Slice(this.label, this.value, this.color, {this.amount});
 }
 
 class _DonutPainter extends CustomPainter {

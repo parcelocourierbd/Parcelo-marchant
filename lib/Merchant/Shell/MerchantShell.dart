@@ -12,6 +12,7 @@ import '../Utils/quick_tech_exit_dialog.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/i18n.dart';
+import '../../core/shell_nav.dart';
 import '../notification/quick_tech_notification_screen.dart';
 
 /// New 4-tab shell: Dashboard, Deliveries, Invoices, Requests.
@@ -63,6 +64,23 @@ class _MerchantShellState extends State<MerchantShell> {
         ]),
       ),
     );
+  }
+
+  void _onNav() {
+    if (mounted && ShellNav.tab.value != _index) setState(() => _index = ShellNav.tab.value);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    ShellNav.tab.value = _index;
+    ShellNav.tab.addListener(_onNav);
+  }
+
+  @override
+  void dispose() {
+    ShellNav.tab.removeListener(_onNav);
+    super.dispose();
   }
 
   @override
@@ -119,7 +137,10 @@ class _MerchantShellState extends State<MerchantShell> {
       body: IndexedStack(index: _index, children: _tabs),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
+        onDestinationSelected: (i) {
+          ShellNav.tab.value = i;
+          setState(() => _index = i);
+        },
         indicatorColor: AppTokens.primarySoft,
         destinations: [
           NavigationDestination(
