@@ -52,6 +52,8 @@ class I18n {
     'Risky': 'ঝুঁকিপূর্ণ',
     'No entry': 'নো এন্ট্রি',
     'Completed': 'সম্পন্ন',
+    'Delivered': 'ডেলিভারড',
+    'Pending': 'পেন্ডিং',
     'Returned / Cancelled': 'ফেরত / বাতিল',
     'Return': 'রিটার্ন',
     'Scheduled': 'নির্ধারিত',

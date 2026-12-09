@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
-import 'package:get_storage/get_storage.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../Models/ParcelModel.dart';
-import '../../Network/MerchantNetwork.dart';
 import '../../design/app_theme.dart';
 import '../../design/widgets.dart';
 import '../../core/i18n.dart';
+import '../../core/parcel_store.dart';
 import 'delivery_status.dart';
 
 /// Deliveries tab body (no Scaffold: it lives inside MerchantShell).
@@ -24,18 +23,15 @@ class DeliveriesTab extends StatefulWidget {
 enum _Paid { any, paid, unpaid }
 
 class _DeliveriesTabState extends State<DeliveriesTab> {
-  static const _pageSize = 20;
-  final _box = GetStorage();
-  final _scroll = ScrollController();
   final _searchCtl = TextEditingController();
+  final _store = ParcelStore.instance;
 
-  final List<Parcels> _all = [];
-  int _offset = 0;
-  bool _loading = false;
-  bool _hasMore = true;
-  String? _error;
+  List<Parcels> get _all => _store.items;
+  bool get _loading => _store.loading;
+  String? get _error => _store.error;
 
-  int _tab = 0; // 0 All, 1 Active, 2 Risky, 3 No entry, 4 Completed, 5 Returned/Cancelled
+  // 0 All, 1 Active, 2 Delivered, 3 Risky, 4 No entry, 5 Returned/Cancelled
+  int _tab = 0;
   String _query = '';
   _Paid _paid = _Paid.any;
   DateTimeRange? _range;
@@ -44,64 +40,34 @@ class _DeliveriesTabState extends State<DeliveriesTab> {
   static const _tabNames = [
     'All',
     'Active',
+    'Delivered',
     'Risky',
     'No entry',
-    'Completed',
     'Returned / Cancelled'
   ];
+
+  void _onStore() {
+    if (mounted) setState(() {});
+  }
 
   @override
   void initState() {
     super.initState();
-    _scroll.addListener(() {
-      if (_scroll.position.pixels >= _scroll.position.maxScrollExtent - 300) {
-        _load();
-      }
-    });
-    _load();
+    _store.addListener(_onStore);
+    _store.loadAll();
   }
 
   @override
   void dispose() {
-    _scroll.dispose();
+    _store.removeListener(_onStore);
     _searchCtl.dispose();
     super.dispose();
   }
 
-  Future<void> _load({bool reset = false}) async {
-    if (_loading) return;
-    if (reset) {
-      _all.clear();
-      _offset = 0;
-      _hasMore = true;
-    }
-    if (!_hasMore) return;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final page = await MerchantNetwork().getParcels(_offset);
-      if (!mounted) return;
-      setState(() {
-        _all.addAll(page);
-        _offset += page.length;
-        if (page.length < _pageSize) _hasMore = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = 'Could not load deliveries. Pull down to retry.';
-        _hasMore = false;
-      });
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
+  Future<void> _reload() => _store.loadAll(force: true);
 
   // ---- helpers -----------------------------------------------------------
-  String _statusTitle(Parcels p) =>
-      (_box.read(p.status.toString()) ?? 'Unknown').toString();
+  String _statusTitle(Parcels p) => StatusNames.title(p.status);
 
   DeliveryGroup _group(Parcels p) => DeliveryStatus.groupOf(_statusTitle(p));
 
@@ -115,11 +81,11 @@ class _DeliveriesTabState extends State<DeliveriesTab> {
             g == DeliveryGroup.risky ||
             g == DeliveryGroup.noEntry;
       case 2:
-        return g == DeliveryGroup.risky;
-      case 3:
-        return g == DeliveryGroup.noEntry;
-      case 4:
         return g == DeliveryGroup.completed;
+      case 3:
+        return g == DeliveryGroup.risky;
+      case 4:
+        return g == DeliveryGroup.noEntry;
       case 5:
         return g == DeliveryGroup.returned || g == DeliveryGroup.cancelled;
       default:
@@ -158,10 +124,9 @@ class _DeliveriesTabState extends State<DeliveriesTab> {
   Widget build(BuildContext context) {
     final items = _visible;
     return RefreshIndicator(
-      onRefresh: () => _load(reset: true),
+      onRefresh: _reload,
       child: ListView(
-        controller: _scroll,
-        physics: const AlwaysScrollableScrollPhysics(),
+                physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(AppTokens.gap),
         children: [
           SectionTitle(I18n.tr('Deliveries')),
@@ -220,7 +185,7 @@ class _DeliveriesTabState extends State<DeliveriesTab> {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: AppCard(
-        onTap: () => setState(() => _tab = 3),
+        onTap: () => setState(() => _tab = 4),
         child: Row(children: [
           const Icon(Icons.report_gmailerrorred, color: AppTokens.accent),
           const SizedBox(width: 10),
@@ -289,7 +254,7 @@ class _DeliveriesTabState extends State<DeliveriesTab> {
           Padding(
             padding: const EdgeInsets.only(bottom: 8, top: 4),
             child: Text(
-              'Based on ${_all.length} loaded orders${_hasMore ? ' (scroll to load more)' : ''}.',
+              'Based on ${_all.length} orders${_loading ? ' (loading…)' : ''}.',
               style: const TextStyle(fontSize: 12, color: AppTokens.textMuted),
             ),
           ),

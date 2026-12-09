@@ -5,12 +5,15 @@ import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import '../../Models/MerchantDashboardModel.dart';
 import '../../core/i18n.dart';
+import '../../core/parcel_store.dart';
 import '../../core/shell_nav.dart';
+import '../../Models/ParcelModel.dart';
 import '../../Network/MerchantNetwork.dart';
 import '../../design/app_theme.dart';
 import '../../design/widgets.dart';
 import '../Dashboard/balance/balance_controller.dart';
 import '../Dashboard/balance/balance_details_page.dart';
+import '../../Models/PaymentModel.dart';
 import '../Invoices/invoice_repo.dart';
 
 /// Dashboard tab body. Real data from:
@@ -35,7 +38,8 @@ class _DashboardTabState extends State<DashboardTab> {
   MerchantDashboardModel? _data;
   bool _loading = true;
   bool _failed = false;
-  String _filter = 'monthly';
+  String _filter = 'all';
+  final _store = ParcelStore.instance;
   DateTimeRange? _range;
   List<String> _banners = [];
   bool _bannerHidden = false;
@@ -50,7 +54,18 @@ class _DashboardTabState extends State<DashboardTab> {
   @override
   void initState() {
     super.initState();
+    _store.addListener(_onStore);
     _refresh();
+  }
+
+  void _onStore() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _store.removeListener(_onStore);
+    super.dispose();
   }
 
   Future<void> _refresh() async {
@@ -62,18 +77,15 @@ class _DashboardTabState extends State<DashboardTab> {
     _loadBank();
     _loadBalance();
     final results = await Future.wait([
-      net.getMerchantDashboardData(
-        type: _range == null ? _filter : 'all',
-        startDate: _range == null ? '' : DateFormat('yyyy-MM-dd').format(_range!.start),
-        endDate: _range == null ? '' : DateFormat('yyyy-MM-dd').format(_range!.end),
-      ),
+      net.getMerchantDashboardData(type: 'all'),
       net.fetchSliderImages(),
+      _store.loadAll(force: true),
     ]);
     if (!mounted) return;
     setState(() {
       _data = results[0] as MerchantDashboardModel?;
       _banners = results[1] as List<String>;
-      _failed = _data == null;
+      _failed = _store.items.isEmpty;
       _loading = false;
       _updated = DateTime.now();
       _lastInvoice = _loadLastInvoice();
@@ -104,11 +116,35 @@ class _DashboardTabState extends State<DashboardTab> {
     } catch (_) {}
   }
 
+  /// The newest invoice. The API does not promise an order, so every page is
+  /// read and the invoice with the latest date (then highest id) wins.
   Future<InvoiceSummary?> _loadLastInvoice() async {
     try {
-      final page = await InvoiceRepo.instance.page(0);
-      if (page.isEmpty) return null;
-      return await InvoiceRepo.instance.summary(page.first);
+      final repo = InvoiceRepo.instance;
+      final all = <PaymentModel>[];
+      final first = await repo.page(0);
+      all.addAll(first);
+      final step = first.length;
+      var offset = step;
+      var guard = 0;
+      while (step > 0 && guard++ < 60) {
+        final pg = await repo.page(offset);
+        if (pg.isEmpty) break;
+        final known = all.map((e) => e.id).toSet();
+        final fresh = pg.where((e) => !known.contains(e.id)).toList();
+        if (fresh.isEmpty) break;
+        all.addAll(fresh);
+        if (pg.length < step) break;
+        offset += step;
+      }
+      if (all.isEmpty) return null;
+      DateTime when(PaymentModel p) =>
+          DateTime.tryParse(p.createdAt ?? '') ?? DateTime.fromMillisecondsSinceEpoch(0);
+      all.sort((a, b) {
+        final c = when(b).compareTo(when(a));
+        return c != 0 ? c : (b.id ?? 0).compareTo(a.id ?? 0);
+      });
+      return await repo.summary(all.first);
     } catch (_) {
       return null;
     }
@@ -133,7 +169,7 @@ class _DashboardTabState extends State<DashboardTab> {
           const SizedBox(height: 12),
           _filterRow(),
           const SizedBox(height: 12),
-          if (_loading && d == null)
+          if (_loading && _store.items.isEmpty)
             const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator()))
           else if (_failed)
             AppCard(
@@ -142,13 +178,13 @@ class _DashboardTabState extends State<DashboardTab> {
                 TextButton(onPressed: _refresh, child: const Text('Retry')),
               ]),
             )
-          else if (d != null) ...[
-            _pendingActions(d),
-            _insightCard(d),
+          else ...[
+            if (d != null) _pendingActions(d),
+            _insightCard(),
             const SizedBox(height: 12),
             StatTile(
               label: I18n.tr('Upcoming payment'),
-              value: _money(_due ?? d.merchantUnpaid),
+              value: _money(_due ?? d?.merchantUnpaid),
               caption: _bankLine ?? 'Tap to view details or request payment',
               icon: Icons.account_balance_wallet_outlined,
               onTap: () => Get.to(() => BalanceDetails()),
@@ -156,16 +192,9 @@ class _DashboardTabState extends State<DashboardTab> {
             const SizedBox(height: 10),
             StatTile(
               label: I18n.tr('Amount paid'),
-              value: _money(_paidAll ?? d.merchantPaid),
+              value: _money(_paidAll ?? d?.merchantPaid),
               caption: 'Paid out to you so far (all time)',
               icon: Icons.check_circle_outline,
-            ),
-            const SizedBox(height: 10),
-            StatTile(
-              label: I18n.tr('In review'),
-              value: '${d.inreview ?? 0} parcel(s)',
-              caption: 'Waiting for review',
-              icon: Icons.info_outline,
             ),
             const SizedBox(height: 10),
             _lastInvoiceCard(),
@@ -218,9 +247,10 @@ class _DashboardTabState extends State<DashboardTab> {
               .toList(),
           onChanged: (v) {
             if (v == null) return;
-            _filter = v;
-            _range = null;
-            _refresh();
+            setState(() {
+              _filter = v;
+              _range = null;
+            });
           },
         ),
       ),
@@ -234,28 +264,77 @@ class _DashboardTabState extends State<DashboardTab> {
             lastDate: DateTime.now(),
             initialDateRange: _range,
           );
-          if (r != null) {
-            _range = r;
-            _refresh();
-          }
+          if (r != null) setState(() => _range = r);
         },
         child: const Icon(Icons.date_range),
       ),
     ]);
   }
 
-  Widget _insightCard(MerchantDashboardModel d) {
+  bool _inPeriod(Parcels p) {
+    final dt = DateTime.tryParse(p.createdAt ?? '');
+    if (_range == null && _filter == 'all') return true;
+    if (dt == null) return false;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    if (_range != null) {
+      final start = DateTime(_range!.start.year, _range!.start.month, _range!.start.day);
+      final end = DateTime(_range!.end.year, _range!.end.month, _range!.end.day, 23, 59, 59);
+      return !dt.isBefore(start) && !dt.isAfter(end);
+    }
+    switch (_filter) {
+      case 'today':
+        return !dt.isBefore(today);
+      case 'weekly':
+        return !dt.isBefore(today.subtract(Duration(days: now.weekday - 1)));
+      case 'monthly':
+        return dt.year == now.year && dt.month == now.month;
+      default:
+        return true;
+    }
+  }
+
+  static const _palette = [
+    Color(0xFF0EA5A4),
+    Color(0xFF6366F1),
+    Color(0xFF8B5CF6),
+    Color(0xFFF59E0B),
+    Color(0xFF0284C7),
+    Color(0xFFB45309),
+    Color(0xFF14B8A6),
+    Color(0xFF64748B),
+  ];
+
+  Color _colorFor(String title, int i) {
+    final t = title.toLowerCase();
+    if (t.contains('partial')) return const Color(0xFF7CC4A8);
+    if (t.contains('deliver') && !t.contains('hub') && !t.contains('assign')) return AppTokens.primary;
+    if (t.contains('cancel')) return AppTokens.danger;
+    if (t.contains('return')) return const Color(0xFFE8738A);
+    if (t.contains('hold')) return const Color(0xFFFF8A00);
+    if (t.contains('pending')) return AppTokens.info;
+    return _palette[i % _palette.length];
+  }
+
+  /// Counts every parcel by its status, exactly like the web panel does.
+  Widget _insightCard() {
+    final rows = _store.items.where(_inPeriod).toList();
+    final byTitle = <String, List<Parcels>>{};
+    final order = <String, int>{};
+    for (final p in rows) {
+      final t = StatusNames.title(p.status);
+      byTitle.putIfAbsent(t, () => []).add(p);
+      order.putIfAbsent(t, () => int.tryParse(p.status ?? '') ?? 9999);
+    }
+    final titles = byTitle.keys.toList()..sort((a, b) => order[a]!.compareTo(order[b]!));
+    num codOf(List<Parcels> l) => l.fold<num>(0, (s, p) => s + (num.tryParse(p.cod ?? '') ?? 0));
     final parts = <_Slice>[
-      _Slice('Delivered', d.deliveredParcel ?? 0, AppTokens.primary, amount: d.deliveredParcelAmt),
-      _Slice('Partial delivery', d.partialDelivered ?? 0, const Color(0xFF7CC4A8)),
-      _Slice('Pending', d.pendingParcel ?? 0, AppTokens.info, amount: d.pendingParcelAmt),
-      _Slice('In review', d.inreview ?? 0, AppTokens.accent),
-      _Slice('On hold', d.totalHold ?? 0, const Color(0xFFFF8A00)),
-      _Slice('Rescheduled', d.rescheduled ?? 0, const Color(0xFF8B5CF6)),
-      _Slice('Returned', d.returnmerchant ?? 0, const Color(0xFFE8738A)),
-      _Slice('Cancelled', d.cancelParcel ?? 0, AppTokens.danger, amount: d.cancelParcelAmt),
+      for (var i = 0; i < titles.length; i++)
+        _Slice(titles[i], byTitle[titles[i]]!.length, _colorFor(titles[i], i),
+            amount: codOf(byTitle[titles[i]]!)),
     ];
-    final total = d.placepercel ?? parts.fold<int>(0, (s, p) => s + p.value);
+    final total = rows.length;
+    final totalAmt = codOf(rows);
     return Column(children: [
       AppCard(
         child: SizedBox(
@@ -265,7 +344,7 @@ class _DashboardTabState extends State<DashboardTab> {
             Column(mainAxisSize: MainAxisSize.min, children: [
               Text(I18n.tr('Total orders'), style: const TextStyle(color: AppTokens.textMuted)),
               Text(_num.format(total), style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
-              Text(_money(d.totalAmt), style: const TextStyle(color: AppTokens.textMuted)),
+              Text(_money(totalAmt), style: const TextStyle(color: AppTokens.textMuted)),
             ]),
           ]),
         ),
@@ -378,7 +457,7 @@ class _Slice {
   final String label;
   final int value;
   final Color color;
-  final int? amount;
+  final num? amount;
   _Slice(this.label, this.value, this.color, {this.amount});
 }
 
