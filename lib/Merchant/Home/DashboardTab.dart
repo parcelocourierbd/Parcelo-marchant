@@ -336,19 +336,7 @@ class _DashboardTabState extends State<DashboardTab> {
     final total = rows.length;
     final totalAmt = codOf(rows);
     return Column(children: [
-      AppCard(
-        child: SizedBox(
-          height: 210,
-          child: Stack(alignment: Alignment.center, children: [
-            CustomPaint(size: const Size.square(200), painter: _DonutPainter(parts)),
-            Column(mainAxisSize: MainAxisSize.min, children: [
-              Text(I18n.tr('Total orders'), style: const TextStyle(color: AppTokens.textMuted)),
-              Text(_num.format(total), style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
-              Text(_money(totalAmt), style: const TextStyle(color: AppTokens.textMuted)),
-            ]),
-          ]),
-        ),
-      ),
+      _trendCard(rows, total, totalAmt),
       const SizedBox(height: 10),
       // One bordered tile per status, two per row.
       LayoutBuilder(builder: (context, c) {
@@ -360,6 +348,145 @@ class _DashboardTabState extends State<DashboardTab> {
         );
       }),
     ]);
+  }
+
+  // ---- orders trend ------------------------------------------------------
+  /// Buckets for the line chart: label + number of orders created in it.
+  List<MapEntry<String, int>> _buckets(List<Parcels> rows) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final dated = [
+      for (final p in rows)
+        if (DateTime.tryParse(p.createdAt ?? '') != null) DateTime.parse(p.createdAt!)
+    ];
+    int countIn(DateTime from, DateTime to) =>
+        dated.where((d) => !d.isBefore(from) && d.isBefore(to)).length;
+    final f = DateFormat('d MMM');
+
+    // Equal day-slices between two dates (inclusive).
+    List<MapEntry<String, int>> slices(DateTime start, DateTime endIncl, int n) {
+      final days = endIncl.difference(start).inDays + 1;
+      final size = (days / n).ceil();
+      final out = <MapEntry<String, int>>[];
+      for (var from = start; !from.isAfter(endIncl); from = from.add(Duration(days: size))) {
+        var last = from.add(Duration(days: size - 1));
+        if (last.isAfter(endIncl)) last = endIncl;
+        final label = from == last ? f.format(from) : '${DateFormat('d').format(from)}–${f.format(last)}';
+        out.add(MapEntry(label, countIn(from, last.add(const Duration(days: 1)))));
+      }
+      return out;
+    }
+
+    List<MapEntry<String, int>> months(DateTime first, DateTime last) {
+      final out = <MapEntry<String, int>>[];
+      var m = DateTime(first.year, first.month);
+      while (!m.isAfter(last)) {
+        final next = DateTime(m.year, m.month + 1);
+        out.add(MapEntry(DateFormat('MMM yy').format(m), countIn(m, next)));
+        m = next;
+      }
+      return out.length > 8 ? out.sublist(out.length - 8) : out;
+    }
+
+    if (_range != null) {
+      final s0 = DateTime(_range!.start.year, _range!.start.month, _range!.start.day);
+      final e0 = DateTime(_range!.end.year, _range!.end.month, _range!.end.day);
+      final days = e0.difference(s0).inDays + 1;
+      if (days > 62) return months(s0, e0);
+      return slices(s0, e0, days <= 7 ? days : 6);
+    }
+    switch (_filter) {
+      case 'today':
+        return [
+          for (var h = 0; h < 24; h += 6)
+            MapEntry('${h.toString().padLeft(2, '0')}–${(h + 6).toString().padLeft(2, '0')}h',
+                countIn(today.add(Duration(hours: h)), today.add(Duration(hours: h + 6)))),
+        ];
+      case 'weekly':
+        return slices(today.subtract(Duration(days: now.weekday - 1)), today, 7);
+      case 'monthly':
+        final first = DateTime(now.year, now.month);
+        final lastDay = DateTime(now.year, now.month + 1, 0);
+        return slices(first, lastDay, 4);
+      default:
+        if (dated.isEmpty) return [];
+        final first = dated.reduce((a, b) => a.isBefore(b) ? a : b);
+        return months(first, now);
+    }
+  }
+
+  Widget _trendCard(List<Parcels> rows, int total, num totalAmt) {
+    final data = _buckets(rows);
+    return Container(
+      decoration: BoxDecoration(
+        color: AppTokens.surface,
+        borderRadius: BorderRadius.circular(AppTokens.radius),
+        border: Border.all(color: AppTokens.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(children: [
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              colors: [AppTokens.primaryDark, AppTokens.primary],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+          ),
+          child: Row(children: [
+            const Icon(Icons.inventory_2_outlined, color: Colors.white, size: 34),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(I18n.tr('Total orders'), style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                Text(_num.format(total),
+                    style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w800)),
+              ]),
+            ),
+            Container(width: 1, height: 44, color: Colors.white30),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Total parcel value', style: TextStyle(color: Colors.white70, fontSize: 13)),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(_money(totalAmt),
+                      style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
+                ),
+              ]),
+            ),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Icon(Icons.show_chart, color: AppTokens.primary),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text('Orders trend', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+              ),
+              const StatusChip('Total orders', tone: ChipTone.success),
+            ]),
+            const SizedBox(height: 10),
+            if (data.length < 2)
+              const SizedBox(
+                height: 80,
+                child: Center(child: Text('Not enough data for a trend yet.', style: TextStyle(color: AppTokens.textMuted))),
+              )
+            else
+              SizedBox(
+                height: 210,
+                width: double.infinity,
+                child: CustomPaint(painter: _TrendPainter(data)),
+              ),
+          ]),
+        ),
+      ]),
+    );
   }
 
   Widget _statusTile(_Slice p, int total) {
@@ -461,35 +588,100 @@ class _Slice {
   _Slice(this.label, this.value, this.color, {this.amount});
 }
 
-class _DonutPainter extends CustomPainter {
-  final List<_Slice> slices;
-  _DonutPainter(this.slices);
+/// Smooth area/line chart with a value bubble above every point.
+class _TrendPainter extends CustomPainter {
+  final List<MapEntry<String, int>> data;
+  _TrendPainter(this.data);
+
+  TextPainter _text(String t, double size, Color c, {FontWeight w = FontWeight.w500}) =>
+      TextPainter(
+        text: TextSpan(text: t, style: TextStyle(fontSize: size, color: c, fontWeight: w)),
+        textDirection: TextDirection.ltr,
+      )..layout();
 
   @override
   void paint(Canvas canvas, Size size) {
-    const stroke = 26.0;
-    final rect = Rect.fromLTWH(stroke / 2, stroke / 2, size.width - stroke, size.height - stroke);
-    final total = slices.fold<int>(0, (s, p) => s + p.value);
-    final base = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
-      ..color = AppTokens.border;
-    if (total == 0) {
-      canvas.drawArc(rect, 0, math.pi * 2, false, base);
-      return;
+    const left = 36.0, right = 14.0, top = 30.0, bottom = 26.0;
+    final w = size.width - left - right;
+    final h = size.height - top - bottom;
+    final maxV = data.fold<int>(0, (m, e) => math.max(m, e.value));
+    // Round the axis top to a tidy number.
+    final step = math.max(1, (maxV / 4).ceil());
+    final mag = math.pow(10, (math.log(step) / math.ln10).floor()).toInt();
+    final tidy = ((step / mag).ceil() * mag);
+    final axisMax = tidy * 4;
+
+    final grid = Paint()
+      ..color = AppTokens.border
+      ..strokeWidth = 1;
+    for (var i = 0; i <= 4; i++) {
+      final y = top + h - h * i / 4;
+      canvas.drawLine(Offset(left, y), Offset(left + w, y), grid);
+      final t = _text('${tidy * i}', 11, AppTokens.textMuted);
+      t.paint(canvas, Offset(left - t.width - 6, y - t.height / 2));
     }
-    var start = -math.pi / 2;
-    for (final s in slices.where((e) => e.value > 0)) {
-      final sweep = s.value / total * math.pi * 2;
-      final paint = Paint()
+
+    final pts = <Offset>[
+      for (var i = 0; i < data.length; i++)
+        Offset(left + w * i / (data.length - 1), top + h - h * data[i].value / axisMax),
+    ];
+
+    final line = Path()..moveTo(pts.first.dx, pts.first.dy);
+    for (var i = 0; i < pts.length - 1; i++) {
+      final a = pts[i], b = pts[i + 1];
+      final mx = (a.dx + b.dx) / 2;
+      line.cubicTo(mx, a.dy, mx, b.dy, b.dx, b.dy);
+    }
+    final area = Path.from(line)
+      ..lineTo(pts.last.dx, top + h)
+      ..lineTo(pts.first.dx, top + h)
+      ..close();
+    canvas.drawPath(
+      area,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [AppTokens.primary.withValues(alpha: 0.28), AppTokens.primary.withValues(alpha: 0.02)],
+        ).createShader(Rect.fromLTWH(left, top, w, h)),
+    );
+    canvas.drawPath(
+      line,
+      Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = stroke
-        ..color = s.color;
-      canvas.drawArc(rect, start, math.max(0, sweep - 0.03), false, paint);
-      start += sweep;
+        ..strokeWidth = 3
+        ..strokeCap = StrokeCap.round
+        ..color = AppTokens.primary,
+    );
+
+    for (var i = 0; i < pts.length; i++) {
+      final p = pts[i];
+      canvas.drawCircle(p, 6, Paint()..color = Colors.white);
+      canvas.drawCircle(
+          p,
+          6,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 3
+            ..color = AppTokens.primary);
+      // value bubble
+      final isLast = i == pts.length - 1;
+      final t = _text('${data[i].value}', 12, isLast ? Colors.white : AppTokens.primaryDark, w: FontWeight.w700);
+      final bw = t.width + 14, bh = t.height + 6;
+      var bx = p.dx - bw / 2;
+      bx = bx.clamp(0.0, size.width - bw);
+      final by = p.dy - bh - 10;
+      final rr = RRect.fromRectAndRadius(Rect.fromLTWH(bx, by, bw, bh), const Radius.circular(10));
+      canvas.drawRRect(rr, Paint()..color = isLast ? AppTokens.primary : AppTokens.primarySoft);
+      t.paint(canvas, Offset(bx + 7, by + 3));
+      // x label
+      final lt = _text(data[i].key, 11, AppTokens.textMuted);
+      var lx = p.dx - lt.width / 2;
+      lx = lx.clamp(0.0, size.width - lt.width);
+      lt.paint(canvas, Offset(lx, top + h + 8));
     }
   }
 
   @override
-  bool shouldRepaint(covariant _DonutPainter old) => old.slices != slices;
+  bool shouldRepaint(covariant _TrendPainter old) => old.data != data;
 }
