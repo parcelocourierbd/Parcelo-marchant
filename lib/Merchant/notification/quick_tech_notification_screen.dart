@@ -6,6 +6,7 @@ import '../../../Network/MerchantNetwork.dart';
 import '../../Models/quick_tech_notification_model.dart';
 import '../../design/app_theme.dart';
 import '../../design/widgets.dart';
+import '../../core/notif_read.dart';
 
 /// Notifications. Tapping one opens that parcel's tracking page.
 /// The API has no parcel field, so the tracking code is read out of the
@@ -19,6 +20,7 @@ class NotificationScreen extends StatefulWidget {
 
 class _NotificationScreenState extends State<NotificationScreen> {
   late Future<QuickTechNotificationModel?> _future;
+  List<Notifications> _all = [];
 
   // Letters + digits (CN123.., SFR26..) or a long run of digits.
   static final _code = RegExp(r'(?<![A-Za-z0-9])(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{8,}(?![A-Za-z0-9])');
@@ -49,6 +51,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
   }
 
   void _open(Notifications n) {
+    setState(() => NotifRead.markRead(n, _all));
     final code = _trackingCode(n);
     if (code == null) {
       ScaffoldMessenger.of(context)
@@ -66,6 +69,13 @@ class _NotificationScreenState extends State<NotificationScreen> {
         backgroundColor: AppTokens.primary,
         foregroundColor: Colors.white,
         title: const Text('Notifications', style: TextStyle(fontWeight: FontWeight.w700)),
+        actions: [
+          TextButton.icon(
+            onPressed: () => setState(() => NotifRead.markAll(_all)),
+            icon: const Icon(Icons.done_all, color: Colors.white, size: 18),
+            label: const Text('Mark all read', style: TextStyle(color: Colors.white)),
+          ),
+        ],
       ),
       body: FutureBuilder<QuickTechNotificationModel?>(
         future: _future,
@@ -82,6 +92,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
             );
           }
           final items = snap.data!.notifications ?? [];
+          _all = items;
           if (items.isEmpty) {
             return const EmptyState(icon: Icons.notifications_none, message: 'No notifications yet');
           }
@@ -101,7 +112,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
   }
 
   Widget _tile(Notifications n) {
-    final unread = (n.isRead ?? '0') == '0';
+    final unread = NotifRead.isUnread(n);
     final linked = _trackingCode(n) != null;
     return AppCard(
       onTap: () => _open(n),

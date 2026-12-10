@@ -1,3 +1,4 @@
+import '../../core/notif_read.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -111,7 +112,6 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
 
   @override
   Widget build(BuildContext context) {
-    final unread = GetStorage().read('notificationCount') ?? 0;
     return Theme(
       data: AppTheme.light(),
       child: PopScope(
@@ -136,10 +136,13 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
         actions: [
           IconButton(
             onPressed: () => Get.to(() => const NotificationScreen()),
-            icon: Badge(
-              isLabelVisible: unread is int && unread > 0,
-              label: Text('$unread'),
-              child: const Icon(Icons.notifications_none),
+            icon: ValueListenableBuilder<int>(
+              valueListenable: NotifRead.count,
+              builder: (_, n, __) => Badge(
+                isLabelVisible: n > 0,
+                label: Text('$n'),
+                child: const Icon(Icons.notifications_none),
+              ),
             ),
           ),
           Padding(

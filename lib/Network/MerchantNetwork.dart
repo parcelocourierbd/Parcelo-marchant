@@ -1,3 +1,4 @@
+import 'package:percelo_merchant/core/notif_read.dart';
 import 'dart:convert';
 import 'dart:developer';
 
@@ -676,7 +677,7 @@ final registrationController = Get.put(QuickTechRegistrationController());
        QuickTechNotificationModel.fromJson(jsonData);
 
        // Optional: store some useful info
-       pref.write('notificationCount', model.totalCount ?? 0);
+       NotifRead.sync(model);
 
        debugPrint('✅ Notification Count: ${model.totalCount}');
        debugPrint('✅ Success: ${model.success}');
