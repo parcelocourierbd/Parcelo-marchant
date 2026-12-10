@@ -1,12 +1,11 @@
 
 import 'package:dropdown_search/dropdown_search.dart';
 import 'package:flutter/material.dart';
+import '../../design/app_theme.dart';
+import '../../design/auth_shell.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
-import '../../GlobalUtils/Decoration.dart';
-import '../../GlobalUtils/UI_Colors.dart';
 import '../../Network/MerchantNetwork.dart';
-import '../../responsive_flutter.dart';
 import '../Parcel/models/districts_model.dart';
 import '../Parcel/models/division_model.dart';
 import '../Parcel/models/get_area_model.dart';
@@ -84,242 +83,125 @@ class _QuickTechIT_MerchantRegistrationState
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: UIColors.pageBackground,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              SizedBox(
-                width: Get.width,
-                child: Text(
-                  "Register",
-                  style: TextStyle(
-                    color: UIColors.blackColor,
-                    fontSize: ResponsiveFlutter.of(context).fontSize(3.5),
+    return AuthShell(
+      title: 'Create your account',
+      subtitle: 'Start sending parcels with Parcelo Courier',
+      showBack: true,
+      children: [
+        Form(
+          key: _formKey,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            _buildTextField(
+                label: 'Business name',
+                controller: nameOfBusinessController,
+                icon: Icons.business_center_outlined,
+                validatorMsg: 'Enter your business name'),
+            _buildTextField(
+                label: 'Your name',
+                controller: nameController,
+                icon: Icons.person_outline,
+                validatorMsg: 'Enter your name'),
+            _buildTextField(
+                label: 'Mobile number',
+                controller: phoneController,
+                icon: Icons.phone_iphone,
+                validatorMsg: 'Enter your phone number',
+                inputType: TextInputType.phone,
+                inputFormatter: FilteringTextInputFormatter.digitsOnly,
+                length: 11),
+            _buildTextField(
+                label: 'Email',
+                controller: emailController,
+                icon: Icons.email_outlined,
+                validatorMsg: 'Enter valid email',
+                inputType: TextInputType.emailAddress,
+                emailValidator: true),
+            _buildDropdown(
+              label: 'Division',
+              items: divisionList.map((e) => e.name ?? '').toList(),
+              onChanged: (value) {
+                _selectedDivision = divisionList.firstWhere((e) => e.name == value).id;
+                setDistrictsList();
+              },
+            ),
+            _buildDropdown(
+              label: 'District',
+              items: districtsList.map((e) => e.name ?? '').toList(),
+              onChanged: (value) {
+                _selectedDistrict = districtsList.firstWhere((e) => e.name == value).id;
+                getAreaList();
+              },
+            ),
+            _buildDropdown(
+              label: 'Area',
+              items: areaList.map((e) => e.name ?? '').toList(),
+              onChanged: (value) {
+                _selectedDeliveryArea = areaList.firstWhere((e) => e.name == value).id;
+              },
+            ),
+            _buildTextField(
+                label: 'Password',
+                controller: passwordController,
+                icon: Icons.lock_outline,
+                validatorMsg: 'Password must be at least 8 characters',
+                obscureText: true),
+            Obx(() => Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: DropdownButtonFormField<int>(
+                    initialValue: authController.selectedAccountId.value == 0
+                        ? null
+                        : authController.selectedAccountId.value,
+                    decoration: const InputDecoration(
+                      labelText: 'Account type',
+                      prefixIcon: Icon(Icons.category_outlined),
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: 1, child: Text('E/F Com')),
+                      DropdownMenuItem(value: 2, child: Text('Courier')),
+                      DropdownMenuItem(value: 3, child: Text('Others')),
+                    ],
+                    onChanged: (v) {
+                      if (v == null) return;
+                      authController.selectedAccountId.value = v;
+                      authController.selectedAccountTypeName.value =
+                          const {1: 'E/F Com', 2: 'Courier', 3: 'Others'}[v]!;
+                    },
                   ),
-                  textAlign: TextAlign.center,
-                ),
+                )),
+            const SizedBox(height: 6),
+            AuthButton('Register', onPressed: () {
+              if (_formKey.currentState!.validate()) {
+                FocusScope.of(context).unfocus();
+                MerchantNetwork().anotherregister(
+                  businessName: nameOfBusinessController.text,
+                  name: nameController.text,
+                  divisionId: _selectedDivision?.toString() ?? '',
+                  districtId: _selectedDistrict?.toString() ?? '',
+                  areaId: _selectedDeliveryArea?.toString() ?? '',
+                  phoneNumber: phoneController.text,
+                  email: emailController.text,
+                  password: passwordController.text,
+                  userType: authController.selectedAccountId.value.toString(),
+                );
+              }
+            }),
+            const SizedBox(height: 10),
+            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              const Text('Already have an account?', style: TextStyle(color: AppTokens.textMuted)),
+              TextButton(
+                onPressed: () => Get.toNamed('/merchant/login'),
+                child: const Text('Login', style: TextStyle(fontWeight: FontWeight.w700)),
               ),
-              const SizedBox(height: 30),
-              Form(
-                key: _formKey,
-                child: Column(
-                  children: [
-                    _buildTextField(
-                        label: "Business Name",
-                        controller: nameOfBusinessController,
-                        hint: "Business Name",
-                        icon: Icons.business_center,
-                        validatorMsg: "Enter your Business Name"),
-                    const SizedBox(height: 10),
-                    _buildTextField(
-                        label: "Your Name",
-                        controller: nameController,
-                        hint: "Your Name",
-                        icon: Icons.person,
-                        validatorMsg: "Enter your Name"),
-                    const SizedBox(height: 10),
-                    _buildTextField(
-                        label: "Mobile Number",
-                        controller: phoneController,
-                        hint: "Mobile Number",
-                        icon: Icons.phone_iphone,
-                        validatorMsg: "Enter your Phone Number",
-                        inputType: TextInputType.phone,
-                        inputFormatter: FilteringTextInputFormatter.digitsOnly,
-                        length: 11),
-                    const SizedBox(height: 10),
-                    _buildTextField(
-                        label: "Email",
-                        controller: emailController,
-                        hint: "Email",
-                        icon: Icons.email,
-                        validatorMsg: "Enter valid Email",
-                        inputType: TextInputType.emailAddress,
-                        emailValidator: true),
-                    const SizedBox(height: 10),
-
-                    /// Division Dropdown
-                    _buildDropdown(
-                      label: "Select Division",
-                      items: divisionList.map((e) => e.name ?? '').toList(),
-                      onChanged: (value) {
-                        _selectedDivision =
-                            divisionList.firstWhere((e) => e.name == value).id;
-                        setDistrictsList();
-                      },
-                    ),
-                    const SizedBox(height: 10),
-
-                    /// District Dropdown
-                    _buildDropdown(
-                      label: "Select District",
-                      items: districtsList.map((e) => e.name ?? '').toList(),
-                      onChanged: (value) {
-                        _selectedDistrict =
-                            districtsList.firstWhere((e) => e.name == value).id;
-                        getAreaList();
-                      },
-                    ),
-                    const SizedBox(height: 10),
-
-                    /// Area Dropdown
-                    _buildDropdown(
-                      label: "Select Area",
-                      items: areaList.map((e) => e.name ?? '').toList(),
-                      onChanged: (value) {
-                        _selectedDeliveryArea =
-                            areaList.firstWhere((e) => e.name == value).id;
-                      },
-                    ),
-                    const SizedBox(height: 10),
-
-                    /// Password
-                    _buildTextField(
-                        label: "Password",
-                        controller: passwordController,
-                        hint: "Password",
-                        icon: Icons.vpn_key,
-                        validatorMsg: "Password must be at least 8 characters",
-                        obscureText: true),
-
-                    const SizedBox(height: 10),
-
-                    /// Account Type
-                    Obx(
-                          () => PopupMenuButton<String>(
-                        elevation: 10.2,
-                        offset: const Offset(50, 30),
-                        padding: const EdgeInsets.all(0.0),
-                        shape: const RoundedRectangleBorder(
-                            borderRadius: BorderRadius.all(Radius.circular(10))),
-                        onSelected: (_) {},
-                        itemBuilder: (_) => [
-                          PopupMenuItem(
-                            onTap: () {
-                              authController.selectedAccountId.value = 1;
-                              authController.selectedAccountTypeName.value =
-                              'E/F Com';
-                            },
-                            value: 'E/F Com',
-                            child: const Text('E/F Com'),
-                          ),
-                          PopupMenuItem(
-                            onTap: () {
-                              authController.selectedAccountId.value = 2;
-                              authController.selectedAccountTypeName.value =
-                              'Courier';
-                            },
-                            value: 'Courier',
-                            child: const Text('Courier'),
-                          ),
-                          PopupMenuItem(
-                            onTap: () {
-                              authController.selectedAccountId.value = 3;
-                              authController.selectedAccountTypeName.value =
-                              'Others';
-                            },
-                            value: 'Others',
-                            child: const Text('Others'),
-                          ),
-                        ],
-                        child: Container(
-                          decoration: CustomDecoration().textFieldDecoration(),
-                          child: TextFormField(
-                            enabled: false,
-                            decoration: InputDecoration(
-                              enabled: false,
-                              contentPadding:
-                              const EdgeInsets.fromLTRB(20, 15, 20, 15),
-                              border: InputBorder.none,
-                              hintStyle: TextStyle(
-                                  color: Colors.grey.withValues(alpha: 0.8)),
-                              hintText: authController
-                                  .selectedAccountTypeName.value.isNotEmpty
-                                  ? authController.selectedAccountTypeName.value
-                                  : "Account Type",
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 30),
-
-                    /// Register Button
-                    Container(
-                      width: Get.width,
-                      decoration: CustomDecoration().buttonDecoration(),
-                      child: TextButton(
-                        style: ButtonStyle(
-                            padding: WidgetStateProperty.all(
-                                const EdgeInsets.all(8.0))),
-                        onPressed: () {
-                          if (_formKey.currentState!.validate()) {
-                            FocusScope.of(context).unfocus();
-                            MerchantNetwork().anotherregister(
-                              businessName: nameOfBusinessController.text,
-                              name: nameController.text,
-                              divisionId: _selectedDivision?.toString() ?? '',
-                              districtId: _selectedDistrict?.toString() ?? '',
-                              areaId: _selectedDeliveryArea?.toString() ?? '',
-                              phoneNumber: phoneController.text,
-                              email: emailController.text,
-                              password: passwordController.text,
-                              userType:
-                              authController.selectedAccountId.value.toString(),
-                            );
-                          }
-                        },
-                        child: Text(
-                          "Register".tr,
-                          style: TextStyle(
-                              fontSize:
-                              ResponsiveFlutter.of(context).fontSize(2.2),
-                              color: Colors.white),
-                        ),
-                      ),
-                    ),
-
-                    const SizedBox(height: 20),
-
-                    Text(
-                      "Already Have An Account?",
-                      style: TextStyle(
-                        fontSize: ResponsiveFlutter.of(context).fontSize(2),
-                        color: UIColors.blackColor,
-                      ),
-                    ),
-                    InkWell(
-                      onTap: () => Get.toNamed('/merchant/login'),
-                      child: Text(
-                        "Login",
-                        style: TextStyle(
-                            fontSize:
-                            ResponsiveFlutter.of(context).fontSize(2),
-                            color: UIColors.primaryColor,
-                            fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                  ],
-                ),
-              ),
-            ],
-          ),
+            ]),
+          ]),
         ),
-      ),
+      ],
     );
   }
 
   Widget _buildTextField({
     required String label,
     required TextEditingController controller,
-    required String hint,
     required IconData icon,
     required String validatorMsg,
     TextInputType inputType = TextInputType.text,
@@ -328,47 +210,26 @@ class _QuickTechIT_MerchantRegistrationState
     bool obscureText = false,
     bool emailValidator = false,
   }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            color: UIColors.blackColor,
-            fontSize: ResponsiveFlutter.of(context).fontSize(2),
-          ),
-        ),
-        const SizedBox(height: 5),
-        Container(
-          decoration: CustomDecoration().textFieldDecoration(),
-          child: TextFormField(
-            controller: controller,
-            obscureText: obscureText,
-            keyboardType: inputType,
-            inputFormatters: inputFormatter != null ? [inputFormatter] : [],
-            validator: (value) {
-              if (value == null || value.isEmpty) return validatorMsg;
-              if (length != null && value.length != length) {
-                return "Must be $length digits";
-              }
-              if (emailValidator &&
-                  !RegExp(
-                      r"^[a-zA-Z0-9.a-zA-Z0-9.!#$%&'*+-/=?^_`{|}~]+@[a-zA-Z0-9]+\.[a-zA-Z]+")
-                      .hasMatch(value)) {
-                return "Enter valid Email";
-              }
-              return null;
-            },
-            decoration: InputDecoration(
-              contentPadding: const EdgeInsets.fromLTRB(20, 15, 20, 15),
-              prefixIcon: Icon(icon, color: UIColors.primaryColor),
-              border: InputBorder.none,
-              hintStyle: TextStyle(color: Colors.grey.withValues(alpha: 0.8)),
-              hintText: hint,
-            ),
-          ),
-        ),
-      ],
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: TextFormField(
+        controller: controller,
+        obscureText: obscureText,
+        keyboardType: inputType,
+        inputFormatters: inputFormatter != null ? [inputFormatter] : [],
+        validator: (value) {
+          if (value == null || value.isEmpty) return validatorMsg;
+          if (length != null && value.length != length) return 'Must be $length digits';
+          if (obscureText && value.length < 8) return validatorMsg;
+          if (emailValidator &&
+              !RegExp(r"^[a-zA-Z0-9.a-zA-Z0-9.!#$%&'*+-/=?^_`{|}~]+@[a-zA-Z0-9]+\.[a-zA-Z]+")
+                  .hasMatch(value)) {
+            return 'Enter valid email';
+          }
+          return null;
+        },
+        decoration: InputDecoration(labelText: label, prefixIcon: Icon(icon)),
+      ),
     );
   }
 
@@ -378,48 +239,24 @@ class _QuickTechIT_MerchantRegistrationState
     required ValueChanged<String?> onChanged,
     String? selectedItem,
   }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: ResponsiveFlutter.of(context).fontSize(2),
-            color: UIColors.blackColor,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: DropdownSearch<String>(
+        items: (filter, _) async => items,
+        selectedItem: selectedItem,
+        onChanged: onChanged,
+        popupProps: PopupProps.menu(
+          showSearchBox: true,
+          itemBuilder: (context, item, isDisabled, isSelected) =>
+              Padding(padding: const EdgeInsets.all(14), child: Text(item)),
+        ),
+        decoratorProps: DropDownDecoratorProps(
+          decoration: InputDecoration(
+            labelText: label,
+            prefixIcon: const Icon(Icons.place_outlined),
           ),
         ),
-        const SizedBox(height: 5),
-        DropdownSearch<String>(
-          items: (filter, _) async {
-            return items;
-          },
-          selectedItem: selectedItem,
-          onChanged: onChanged,
-          popupProps: PopupProps.menu(
-            showSearchBox: true,
-            itemBuilder: (context, item, isDisabled, isSelected) => Container(
-              padding: const EdgeInsets.all(15),
-              child: Text(item),
-            ),
-          ),
-          decoratorProps: DropDownDecoratorProps(
-            decoration: InputDecoration(
-              contentPadding: const EdgeInsets.fromLTRB(20, 15, 20, 15),
-              hintText: 'Select $label',
-              filled: true,
-              fillColor: Colors.white,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(30),
-                borderSide: BorderSide(color: Colors.grey.shade300),
-              ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(30),
-                borderSide: BorderSide(color: Colors.grey.shade300),
-              ),
-            ),
-          ),
-        ),
-      ],
+      ),
     );
   }
 }

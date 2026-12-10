@@ -75,15 +75,18 @@ final controller = Get.put(QuickTechRegistrationController());
     return Scaffold(
       backgroundColor: Colors.white,
       body: Center(
-        child: SizedBox(
-          width: 300,
-          child: AnimatedOpacity(
-            opacity: opacity,
-            duration: Duration(seconds: 1),
-            child: Image(
-                image: AssetImage('assets/images/logobg.png'),
-                fit: BoxFit.fill),
-          ),
+        child: AnimatedOpacity(
+          opacity: opacity,
+          duration: const Duration(seconds: 1),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Image(image: AssetImage('assets/images/logobg.png'), width: 240, fit: BoxFit.contain),
+            const SizedBox(height: 28),
+            const SizedBox(
+              width: 26,
+              height: 26,
+              child: CircularProgressIndicator(strokeWidth: 3, color: Color(0xFF068D69)),
+            ),
+          ]),
         ),
       ),
     );

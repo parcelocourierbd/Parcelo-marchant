@@ -27,7 +27,7 @@ class ParcelDetailScreen extends StatefulWidget {
 }
 
 class _ParcelDetailScreenState extends State<ParcelDetailScreen> {
-  final String _code = Get.parameters['id'] ?? '';
+  final String _code = Get.parameters['id'] ?? Get.parameters['trackId'] ?? '';
   final _box = GetStorage();
   TrackModel? _data;
   bool _loading = true;

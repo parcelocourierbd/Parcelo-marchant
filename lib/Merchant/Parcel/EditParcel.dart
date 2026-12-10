@@ -8,12 +8,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
-import '../../GlobalUtils/Decoration.dart';
-import '../../GlobalUtils/UI_Colors.dart';
+import '../../design/app_theme.dart';
+import '../../design/widgets.dart';
 import '../../Models/ParcelDetailModel.dart';
 import '../../Network/MerchantNetwork.dart';
-import '../../responsive_flutter.dart';
-import '../Utils/MerchantBottomBar.dart';
 
 class QuickTechIT_EditParcel extends StatefulWidget {
   const QuickTechIT_EditParcel({super.key});
@@ -136,134 +134,68 @@ class QuickTechIT_EditParcelState extends State<QuickTechIT_EditParcel> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: AppTokens.bg,
       appBar: AppBar(
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(bottom: Radius.circular(20)),
-        ),
-        elevation: 0,
-        backgroundColor: UIColors.primaryColor,
-        iconTheme: const IconThemeData(color: Colors.black),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Get.back(),
-        ),
-        title: const Text(
-          "Update Parcel",
-          style: TextStyle(color: Colors.black),
-        ),
+        backgroundColor: AppTokens.primary,
+        foregroundColor: Colors.white,
+        title: const Text('Update parcel', style: TextStyle(fontWeight: FontWeight.w700)),
       ),
-      backgroundColor: UIColors.pageBackground,
-      bottomNavigationBar: MerchantBottomBar(),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : _buildForm(),
+      body: _isLoading ? const Center(child: CircularProgressIndicator()) : _buildForm(),
     );
   }
 
   Widget _buildForm() {
-    return SingleChildScrollView(
-      physics: const BouncingScrollPhysics(),
-      padding: const EdgeInsets.all(20),
-      child: Form(
-        key: _formKey,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildLabel("Phone Number"),
-            const SizedBox(height: 8),
-            _buildPhoneField(),
-            const SizedBox(height: 20),
-            _buildLabel("Note"),
-            const SizedBox(height: 8),
-            _buildNoteField(),
-            const SizedBox(height: 30),
-            _buildUpdateButton(),
-            const SizedBox(height: 50),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildLabel(String text) {
-    return Text(
-      text,
-      style: TextStyle(
-        fontSize: ResponsiveFlutter.of(context).fontSize(2),
-        color: UIColors.blackColor,
-        fontWeight: FontWeight.w500,
-      ),
-    );
-  }
-
-  Widget _buildPhoneField() {
-    return Container(
-      decoration: CustomDecoration().textFieldDecoration(),
-      child: TextFormField(
-        controller: _phoneController,
-        validator: _validatePhone,
-        keyboardType: TextInputType.phone,
-        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-        decoration: InputDecoration(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
-          border: InputBorder.none,
-          hintStyle: TextStyle(color: Colors.grey.withValues(alpha: 0.8)),
-          hintText: "Enter phone number",
-        ),
-      ),
-    );
-  }
-
-  Widget _buildNoteField() {
-    return Container(
-      height: 120,
-      decoration: CustomDecoration().textFieldDecoration(),
-      child: TextFormField(
-        controller: _noteController,
-        keyboardType: TextInputType.multiline,
-        maxLines: null,
-        textAlignVertical: TextAlignVertical.top,
-        decoration: InputDecoration(
-          contentPadding: const EdgeInsets.all(20),
-          border: InputBorder.none,
-          hintStyle: TextStyle(color: Colors.grey.withValues(alpha: 0.8)),
-          hintText: "Enter note (optional)",
-        ),
-      ),
-    );
-  }
-
-  Widget _buildUpdateButton() {
-    return SizedBox(
-      width: double.infinity,
-      child: Container(
-        decoration: CustomDecoration().buttonDecoration(),
-        child: TextButton(
-          style: ButtonStyle(
-            padding: WidgetStateProperty.all(
-              const EdgeInsets.symmetric(vertical: 15),
-            ),
-          ),
-          onPressed: _isUpdating ? null : _updateParcel,
-          child: _isUpdating
-              ? const SizedBox(
-            height: 20,
-            width: 20,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              valueColor: AlwaysStoppedAnimation<Color>(Colors.black),
-            ),
-          )
-              : Text(
-            "Update",
-            style: TextStyle(
-              fontSize: ResponsiveFlutter.of(context).fontSize(2.2),
-              color: Colors.black,
-              fontWeight: FontWeight.w600,
-            ),
+    return ListView(
+      padding: const EdgeInsets.all(AppTokens.gap),
+      children: [
+        AppCard(
+          child: Form(
+            key: _formKey,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (parcelId.isNotEmpty) ...[
+                Text('CN#$parcelId',
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+                const SizedBox(height: 14),
+              ],
+              TextFormField(
+                controller: _phoneController,
+                validator: _validatePhone,
+                keyboardType: TextInputType.phone,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(
+                  labelText: 'Recipient phone',
+                  prefixIcon: Icon(Icons.phone_outlined),
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextFormField(
+                controller: _noteController,
+                keyboardType: TextInputType.multiline,
+                minLines: 4,
+                maxLines: 6,
+                decoration: const InputDecoration(
+                  labelText: 'Note (optional)',
+                  alignLabelWithHint: true,
+                ),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                height: 50,
+                child: ElevatedButton(
+                  onPressed: _isUpdating ? null : _updateParcel,
+                  child: _isUpdating
+                      ? const SizedBox(
+                          height: 20,
+                          width: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : const Text('Update', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                ),
+              ),
+            ]),
           ),
         ),
-      ),
+      ],
     );
   }
 

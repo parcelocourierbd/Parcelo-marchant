@@ -1,10 +1,7 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import '../../../GlobalUtils/UI_Colors.dart';
-import '../../../GlobalUtils/custom_loader.dart';
-import '../../../GlobalUtils/custom_text_field_with_icon.dart';
-import '../../../GlobalUtils/row_title_widget.dart';
+import '../../../design/app_theme.dart';
+import '../../../design/widgets.dart';
 import 'balance_controller.dart';
 
 class BalanceDetails extends StatefulWidget {
@@ -81,377 +78,129 @@ class _BalanceDetailsState extends State<BalanceDetails> {
     noteController.clear();
   }
 
+  Widget _line(String label, String value, {bool strong = false}) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 7),
+        child: Row(children: [
+          Expanded(
+            child: Text(label,
+                style: TextStyle(
+                    color: strong ? AppTokens.text : AppTokens.textMuted,
+                    fontWeight: strong ? FontWeight.w700 : FontWeight.w500)),
+          ),
+          Text('৳ $value',
+              style: TextStyle(fontSize: strong ? 18 : 15, fontWeight: strong ? FontWeight.w800 : FontWeight.w600)),
+        ]),
+      );
+
+  Widget _chip(String label, bool selected, VoidCallback onTap) => ChoiceChip(
+        label: Text(label),
+        selected: selected,
+        selectedColor: AppTokens.primarySoft,
+        onSelected: (_) => onTap(),
+      );
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: AppTokens.bg,
       appBar: AppBar(
-        leading: GestureDetector(
-          onTap: () => Get.back(),
-          child: const Icon(Icons.arrow_back, color: Colors.white),
-        ),
-        title: Text(
-          'Balance Details',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 20,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        backgroundColor: UIColors.primaryColor,
+        backgroundColor: AppTokens.primary,
+        foregroundColor: Colors.white,
+        title: const Text('Balance', style: TextStyle(fontWeight: FontWeight.w700)),
       ),
-      body: SingleChildScrollView(
-        physics: const BouncingScrollPhysics(),
-        child: Padding(
-          padding: const EdgeInsets.all(15.0),
-          child: Obx(
-            () => balanceController.isLoading.value
-                ? CustomLoader(UIColors.primaryColor)
-                : Column(
-                    children: [
-                      Text(
-                        "Your Balance",
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      Text(
-                        "${balanceController.balance.value.totalamount ?? "0"}",
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 15),
-                      Container(
-                        width: Get.width,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(8.0),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.start,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                "Balance Details",
-                                style: TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 17,
-                                ),
-                              ),
-                              const SizedBox(height: 15),
-                              GestureDetector(
-                                onTap: () {},
-                                child: RowTitle(
-                                  subTitle:
-                                      balanceController
-                                              .balance
-                                              .value
-                                              .delivered ==
-                                          null
-                                      ? "0"
-                                      : balanceController
-                                            .balance
-                                            .value
-                                            .delivered
-                                            .toString(),
-                                  title: 'Amount Delivered (0)',
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              GestureDetector(
-                                onTap: () {},
-                                child: RowTitle(
-                                  subTitle:
-                                      balanceController
-                                              .balance
-                                              .value
-                                              .deliverycharge ==
-                                          null
-                                      ? "0"
-                                      : balanceController
-                                            .balance
-                                            .value
-                                            .deliverycharge
-                                            .toString(),
-                                  title: 'Payable Delivery Charge (0)',
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              RowTitle(
-                                subTitle:
-                                    balanceController.balance.value.codcharge ==
-                                        null
-                                    ? "0"
-                                    : balanceController.balance.value.codcharge
-                                          .toString(),
-                                title: 'COD Charge',
-                              ),
-                              const SizedBox(height: 10),
-                              RowTitle(
-                                subTitle:
-                                    balanceController
-                                            .balance
-                                            .value
-                                            .totalamount ==
-                                        null
-                                    ? "0"
-                                    : balanceController
-                                          .balance
-                                          .value
-                                          .totalamount
-                                          .toString(),
-                                title: 'Total',
-                              ),
-                              const SizedBox(height: 15),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 15),
-                      Container(
-                        width: Get.width,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(14.0),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.start,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              // Toggle button for request section
-                              InkWell(
-                                onTap: _toggleRequestSection,
-                                child: Container(
-                                  width: Get.width,
-                                  padding: const EdgeInsets.all(15.0),
-                                  decoration: BoxDecoration(
-                                    border: Border.all(
-                                      color: UIColors.primaryColor,
-                                    ),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Center(
-                                    child: Text(
-                                      requesting
-                                          ? "Cancel Request"
-                                          : "Request For Payment",
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 15,
-                                        color: UIColors.primaryColor,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-
-                              // Request section
-                              if (requesting) ...[
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Text(
-                                      "Choose A Method",
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 15,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 5),
-                                    Text(
-                                      "Choose Bank or Mobile Banking payment",
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 12,
-                                        color: UIColors.primaryColor,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 5),
-                                    SizedBox(
-                                      height: Get.height / 7,
-                                      child: GridView.builder(
-                                        gridDelegate:
-                                            const SliverGridDelegateWithFixedCrossAxisCount(
-                                              crossAxisCount: 2,
-                                              mainAxisSpacing: 10.0,
-                                              crossAxisSpacing: 10.0,
-                                              childAspectRatio: 1.0,
-                                              mainAxisExtent: 40,
-                                            ),
-                                        itemCount: paymentList.length,
-                                        itemBuilder:
-                                            (BuildContext context, int index) {
-                                              return InkWell(
-                                                onTap: () {
-                                                  setState(() {
-                                                    selectedIndex = index;
-                                                  });
-                                                  if (kDebugMode) {
-                                                    print(
-                                                      paymentList[selectedIndex],
-                                                    );
-                                                  }
-                                                },
-                                                child: Container(
-                                                  decoration: BoxDecoration(
-                                                    color:
-                                                        selectedIndex == index
-                                                        ? UIColors.primaryColor
-                                                        : Colors.white,
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          4,
-                                                        ),
-                                                    border: Border.all(
-                                                      color:
-                                                          UIColors.primaryColor,
-                                                    ),
-                                                  ),
-                                                  child: Center(
-                                                    child: Text(
-                                                      paymentList[index],
-                                                      style: TextStyle(
-                                                        color:
-                                                            selectedIndex ==
-                                                                index
-                                                            ? Colors.white
-                                                            : UIColors
-                                                                  .primaryColor,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ),
-                                              );
-                                            },
-                                      ),
-                                    ),
-                                    if (selectedIndex == 1) ...[
-                                      const SizedBox(height: 5),
-                                      SizedBox(
-                                        height: Get.height / 8,
-                                        child: GridView.builder(
-                                          gridDelegate:
-                                              const SliverGridDelegateWithFixedCrossAxisCount(
-                                                crossAxisCount: 2,
-                                                mainAxisSpacing: 10.0,
-                                                crossAxisSpacing: 10.0,
-                                                childAspectRatio: 1.0,
-                                                mainAxisExtent: 40,
-                                              ),
-                                          itemCount: mBank.length,
-                                          itemBuilder:
-                                              (
-                                                BuildContext context,
-                                                int index,
-                                              ) {
-                                                return InkWell(
-                                                  onTap: () {
-                                                    setState(() {
-                                                      selectedMIndex = index;
-                                                    });
-                                                    if (kDebugMode) {
-                                                      print(
-                                                        mBank[selectedMIndex],
-                                                      );
-                                                    }
-                                                  },
-                                                  child: Container(
-                                                    decoration: BoxDecoration(
-                                                      color:
-                                                          selectedMIndex ==
-                                                              index
-                                                          ? UIColors
-                                                                .primaryColor
-                                                          : Colors.white,
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                            4,
-                                                          ),
-                                                      border: Border.all(
-                                                        color: UIColors
-                                                            .primaryColor,
-                                                      ),
-                                                    ),
-                                                    child: Center(
-                                                      child: Text(
-                                                        mBank[index],
-                                                        style: TextStyle(
-                                                          color:
-                                                              selectedMIndex ==
-                                                                  index
-                                                              ? Colors.white
-                                                              : UIColors
-                                                                    .primaryColor,
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  ),
-                                                );
-                                              },
-                                        ),
-                                      ),
-                                    ],
-                                    const SizedBox(height: 15),
-                                    CustomTextFieldWithIcon(
-                                      maxLines: 3,
-                                      label: "Description",
-                                      icon: Icons.note,
-                                      controller: descriptionController,
-                                      hintText: 'Description',
-                                    ),
-                                    const SizedBox(height: 10),
-                                    CustomTextFieldWithIcon(
-                                      maxLines: 3,
-                                      label: "Note",
-                                      icon: Icons.note,
-                                      controller: noteController,
-                                      hintText: "Note",
-                                    ),
-                                    const SizedBox(height: 15),
-
-                                    // Submit button
-                                    InkWell(
-                                      onTap: _handlePaymentRequest,
-                                      child: Container(
-                                        width: Get.width,
-                                        padding: const EdgeInsets.all(15.0),
-                                        decoration: BoxDecoration(
-                                          color: UIColors.primaryColor,
-                                          borderRadius: BorderRadius.circular(
-                                            8,
-                                          ),
-                                        ),
-                                        child: Center(
-                                          child: Text(
-                                            "Submit Payment Request",
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.bold,
-                                              fontSize: 15,
-                                              color: Colors.white,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
+      body: Obx(() {
+        if (balanceController.isLoading.value) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final b = balanceController.balance.value;
+        String v(dynamic x) => (x == null || x.toString() == 'null') ? '0' : x.toString();
+        return RefreshIndicator(
+          onRefresh: balanceController.getMerchantBalance,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(AppTokens.gap),
+            children: [
+              Container(
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [AppTokens.primaryDark, AppTokens.primary],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
                   ),
+                  borderRadius: BorderRadius.circular(AppTokens.radius),
+                ),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('Your balance', style: TextStyle(color: Colors.white70)),
+                  const SizedBox(height: 6),
+                  Text('৳ ${v(b.totalamount)}',
+                      style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w800)),
+                ]),
+              ),
+              const SizedBox(height: 12),
+              AppCard(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('Balance details', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 8),
+                  _line('Amount delivered', v(b.delivered)),
+                  _line('Payable delivery charge', v(b.deliverycharge)),
+                  _line('COD charge', v(b.codcharge)),
+                  const Divider(),
+                  _line('Total', v(b.totalamount), strong: true),
+                ]),
+              ),
+              const SizedBox(height: 12),
+              AppCard(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  OutlinedButton(
+                    onPressed: _toggleRequestSection,
+                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
+                    child: Text(requesting ? 'Cancel request' : 'Request payment'),
+                  ),
+                  if (requesting) ...[
+                    const SizedBox(height: 16),
+                    const Text('Choose a method', style: TextStyle(fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 8),
+                    Wrap(spacing: 8, children: [
+                      for (var i = 0; i < paymentList.length; i++)
+                        _chip(paymentList[i], selectedIndex == i, () => setState(() => selectedIndex = i)),
+                    ]),
+                    if (selectedIndex == 1) ...[
+                      const SizedBox(height: 8),
+                      Wrap(spacing: 8, children: [
+                        for (var i = 0; i < mBank.length; i++)
+                          _chip(mBank[i], selectedMIndex == i, () => setState(() => selectedMIndex = i)),
+                      ]),
+                    ],
+                    const SizedBox(height: 14),
+                    TextField(
+                      controller: descriptionController,
+                      maxLines: 3,
+                      decoration: const InputDecoration(labelText: 'Description', alignLabelWithHint: true),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: noteController,
+                      maxLines: 3,
+                      decoration: const InputDecoration(labelText: 'Note', alignLabelWithHint: true),
+                    ),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      height: 50,
+                      child: ElevatedButton(
+                        onPressed: _handlePaymentRequest,
+                        child: const Text('Submit payment request',
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                      ),
+                    ),
+                  ],
+                ]),
+              ),
+              const SizedBox(height: 24),
+            ],
           ),
-        ),
-      ),
+        );
+      }),
     );
   }
 }

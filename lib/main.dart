@@ -12,7 +12,6 @@ import 'package:percelo_merchant/Merchant/Shell/MerchantShell.dart';
 import 'package:percelo_merchant/Merchant/Stores/StoresScreen.dart';
 import 'package:percelo_merchant/Merchant/Mission/MissionScreen.dart';
 import 'package:percelo_merchant/Merchant/Orders/CreateOrderScreen.dart';
-import 'package:percelo_merchant/Merchant/Parcel/CreateParcel.dart';
 import 'package:percelo_merchant/Merchant/Parcel/EditParcel.dart';
 import 'package:percelo_merchant/Merchant/Parcel/ParcelDetailScreen.dart';
 import 'package:percelo_merchant/Merchant/Parcel/AllParcelsScreen.dart';
@@ -20,8 +19,7 @@ import 'package:percelo_merchant/Merchant/Dashboard/pricing/pricingPage.dart';
 import 'package:percelo_merchant/Merchant/Dashboard/coverages/coveragesPage.dart';
 import 'package:percelo_merchant/Merchant/Profile/ProfileScreen.dart';
 import 'package:percelo_merchant/Merchant/Parcel/TrackParcel.dart';
-import 'package:percelo_merchant/Merchant/Parcel/TrackParcelDetails.dart';
-import 'package:percelo_merchant/Merchant/Payments/Payments.dart';
+import 'package:percelo_merchant/Merchant/Invoices/InvoicesScreen.dart';
 import 'package:percelo_merchant/Merchant/Pickup/PickupRequest.dart';
 import 'package:percelo_merchant/Merchant/Pickup/Pickups.dart';
 import 'package:percelo_merchant/Merchant/Support/Support.dart';
@@ -115,7 +113,7 @@ void main() async {
       ),
       GetPage(
         name: '/merchant/parcel/new',
-        page: () => QuickTechIT_CreateParcel(),
+        page: () => const CreateOrderScreen(),
       ),
       GetPage(
         name: '/merchant/parcel/list',
@@ -135,7 +133,7 @@ void main() async {
       ),
       GetPage(
         name: '/merchant/parcel/track/:trackId',
-        page: () => QuickTechITTrackParcelDetails(),
+        page: () => const ParcelDetailScreen(),
       ),
       GetPage(
         name: '/merchant/parcel/details/:id',
@@ -155,7 +153,7 @@ void main() async {
       ),
       GetPage(
         name: '/merchant/payments',
-        page: () => QuickTechIT_Payments(),
+        page: () => const InvoicesScreen(),
       ),
       GetPage(
         name: '/merchant/settings',
