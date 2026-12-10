@@ -83,6 +83,15 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
   @override
   void initState() {
     super.initState();
+    // "Order again" from a parcel: start with that customer's details.
+    final a = Get.arguments;
+    if (a is Map) {
+      _name.text = (a['name'] ?? '').toString();
+      _phone.text = (a['phone'] ?? '').toString();
+      _address.text = (a['address'] ?? '').toString();
+      final c = (a['cod'] ?? '').toString();
+      if (c.isNotEmpty && c != 'null') _cod.text = c.split('.').first;
+    }
     _loadOptions();
     _address.addListener(_onAddressChanged);
   }
@@ -119,6 +128,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
         }
         _loadingOptions = false;
       });
+      if (_address.text.trim().isNotEmpty) _autoDetectArea(); // prefilled (Order again)
     } catch (_) {
       if (!mounted) return;
       setState(() {

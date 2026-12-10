@@ -1,3 +1,4 @@
+import '../../core/dark_mode.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -488,8 +489,10 @@ class _DashboardTabState extends State<DashboardTab> {
           items: _banners
               .map((u) => ClipRRect(
                     borderRadius: BorderRadius.circular(AppTokens.radius),
-                    child: Image.network(u, fit: BoxFit.cover, width: double.infinity,
-                        errorBuilder: (_, __, ___) => Container(color: AppTokens.primarySoft)),
+                    child: DarkSafe(
+                      child: Image.network(u, fit: BoxFit.cover, width: double.infinity,
+                          errorBuilder: (_, __, ___) => Container(color: AppTokens.primarySoft)),
+                    ),
                   ))
               .toList(),
         ),

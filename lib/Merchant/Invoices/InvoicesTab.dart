@@ -1,3 +1,4 @@
+import '../../core/export_util.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
@@ -86,6 +87,100 @@ class _InvoicesTabState extends State<InvoicesTab> {
     }).toList();
   }
 
+  /// CSV or PDF of the invoices on screen. Each invoice's totals come from the
+  /// same per-invoice call the invoice card uses (cached).
+  Future<void> _export(List<PaymentModel> items) async {
+    final kind = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text('Export ${items.length} invoice(s)',
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+          ),
+          ListTile(
+            leading: const Icon(Icons.table_chart_outlined),
+            title: const Text('Excel / CSV'),
+            onTap: () => Navigator.pop(c, 'csv'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.picture_as_pdf_outlined),
+            title: const Text('PDF'),
+            onTap: () => Navigator.pop(c, 'pdf'),
+          ),
+        ]),
+      ),
+    );
+    if (kind == null || !mounted) return;
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const PopScope(
+        canPop: false,
+        child: AlertDialog(
+          content: Row(children: [
+            CircularProgressIndicator(),
+            SizedBox(width: 16),
+            Expanded(child: Text('Preparing…')),
+          ]),
+        ),
+      ),
+    );
+    var closed = false;
+    void closeDialog() {
+      if (!closed && mounted) {
+        closed = true;
+        Navigator.of(context, rootNavigator: true).pop();
+      }
+    }
+
+    try {
+      final sums = <InvoiceSummary?>[];
+      for (var i = 0; i < items.length; i += 5) {
+        final chunk = items.skip(i).take(5);
+        sums.addAll(await Future.wait(chunk.map((p) async {
+          try {
+            return await InvoiceRepo.instance.summary(p);
+          } catch (_) {
+            return null;
+          }
+        })));
+      }
+      final df = DateFormat('dd MMM yyyy');
+      const header = ['Invoice', 'Date', 'Parcels', 'Collected (COD)', 'Charges', 'You receive'];
+      final rows = <List<Object?>>[];
+      double totalRecv = 0;
+      for (var i = 0; i < items.length; i++) {
+        final s = sums[i];
+        final d = DateTime.tryParse(items[i].createdAt ?? '');
+        rows.add([
+          '#${items[i].id}',
+          d == null ? '' : df.format(d),
+          s?.lines.length ?? '',
+          s?.collected.round() ?? '',
+          s?.fee.round() ?? '',
+          s?.receivable.round() ?? '',
+        ]);
+        totalRecv += s?.receivable ?? 0;
+      }
+      final name = 'invoices_${DateFormat('yyyyMMdd').format(DateTime.now())}';
+      closeDialog();
+      if (kind == 'csv') {
+        await ExportUtil.shareCsv(name, header, rows);
+      } else {
+        await ExportUtil.sharePdf(name, 'Parcelo Courier - invoices', header, rows,
+            footer: ['Total received: ৳${_fmt.format(totalRecv.round())}']);
+      }
+    } catch (_) {
+      closeDialog();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not export.')));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final items = _visible;
@@ -96,7 +191,14 @@ class _InvoicesTabState extends State<InvoicesTab> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(AppTokens.gap),
         children: [
-          SectionTitle(I18n.tr('Invoices')),
+          Row(children: [
+            Expanded(child: SectionTitle(I18n.tr('Invoices'))),
+            TextButton.icon(
+              onPressed: items.isEmpty ? null : () => _export(items),
+              icon: const Icon(Icons.ios_share, size: 18),
+              label: const Text('Export'),
+            ),
+          ]),
           const SizedBox(height: 8),
           Row(children: [
             Expanded(

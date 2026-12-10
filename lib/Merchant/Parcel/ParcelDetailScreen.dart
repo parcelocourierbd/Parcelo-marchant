@@ -1,3 +1,4 @@
+import 'package:share_plus/share_plus.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -107,6 +108,88 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen> {
     return n.startsWith('0') || n.startsWith('+') ? n : '0$n';
   }
 
+  // ---- send to customer / order again -----------------------------------
+  String _msg(Parcel p) {
+    final company = (_box.read('companyName') ?? '').toString().trim();
+    final cod = num.tryParse(p.cod ?? '') ?? 0;
+    return 'আসসালামু আলাইকুম ${p.recipientName ?? ''},\n'
+        'আপনার পার্সেল (CN#$_code)${company.isEmpty ? '' : ' $company থেকে'} পাঠানো হয়েছে।\n'
+        '${cod > 0 ? 'ক্যাশ অন ডেলিভারি: ৳${NumberFormat.decimalPattern().format(cod)}\n' : ''}'
+        'পার্সেল ট্র্যাক করুন: $_trackUrl\n'
+        'ধন্যবাদ, Parcelo Courier';
+  }
+
+  /// 01XXXXXXXXX -> 8801XXXXXXXXX (what WhatsApp expects).
+  String _intl(String? raw) {
+    final n = (raw ?? '').replaceAll(RegExp(r'[^0-9]'), '');
+    if (n.startsWith('880')) return n;
+    if (n.startsWith('0')) return '88$n';
+    return '880$n';
+  }
+
+  Future<void> _whatsapp(Parcel p) async {
+    final ok = await launchUrl(
+      Uri.parse('https://wa.me/${_intl(p.recipientPhone)}?text=${Uri.encodeComponent(_msg(p))}'),
+      mode: LaunchMode.externalApplication,
+    ).catchError((_) => false);
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not open WhatsApp.')));
+    }
+  }
+
+  Future<void> _sms(Parcel p) async {
+    final ok = await launchUrl(Uri.parse('sms:${_phone(p.recipientPhone)}?body=${Uri.encodeComponent(_msg(p))}'))
+        .catchError((_) => false);
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not open messages.')));
+    }
+  }
+
+  Widget _actions(Parcel p) {
+    Widget btn(IconData i, String t, Color c, VoidCallback f) => Expanded(
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: f,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Column(children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(color: c.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(13)),
+                  child: Icon(i, color: c),
+                ),
+                const SizedBox(height: 6),
+                Text(t, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+              ]),
+            ),
+          ),
+        );
+    return AppCard(
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Padding(
+          padding: EdgeInsets.fromLTRB(8, 4, 8, 0),
+          child: Text('Send tracking link to customer',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+        ),
+        Row(children: [
+          btn(Icons.chat_rounded, 'WhatsApp', const Color(0xFF25D366), () => _whatsapp(p)),
+          btn(Icons.sms_outlined, 'SMS', AppTokens.info, () => _sms(p)),
+          btn(Icons.ios_share, 'Share', const Color(0xFF8B5CF6), () => Share.share(_msg(p))),
+          btn(Icons.replay_rounded, 'Order again', AppTokens.primary, () {
+            Get.toNamed('/merchant/order/new', arguments: {
+              'name': p.recipientName,
+              'phone': _phone(p.recipientPhone),
+              'address': p.recipientAddress,
+              'cod': p.cod,
+            });
+          }),
+        ]),
+      ]),
+    );
+  }
+
   String get _trackUrl => '${MerchantNetwork.rootUrl}track/parcel/$_code';
 
   // ---- label (PDF, opened through the system print/share sheet) ------------
@@ -196,6 +279,8 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen> {
                     padding: const EdgeInsets.all(AppTokens.gap),
                     children: [
                       _summary(p),
+                      const SizedBox(height: 12),
+                      _actions(p),
                       const SizedBox(height: 12),
                       _recipient(p),
                       const SizedBox(height: 12),

@@ -1,3 +1,4 @@
+import '../../../core/dark_mode.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:dropdown_search/dropdown_search.dart';
@@ -70,12 +71,14 @@ class PricingPage extends StatelessWidget {
         if (image != null && image.isNotEmpty)
           ClipRRect(
             borderRadius: const BorderRadius.vertical(top: Radius.circular(AppTokens.radius)),
-            child: Image.network(
-              '${MerchantNetwork.rootUrl}$image',
-              height: 150,
-              width: double.infinity,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+            child: DarkSafe(
+              child: Image.network(
+                '${MerchantNetwork.rootUrl}$image',
+                height: 150,
+                width: double.infinity,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+              ),
             ),
           ),
         Padding(

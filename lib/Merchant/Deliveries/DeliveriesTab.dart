@@ -1,3 +1,4 @@
+import '../../core/export_util.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -35,6 +36,7 @@ class _DeliveriesTabState extends State<DeliveriesTab> {
   String _query = '';
   _Paid _paid = _Paid.any;
   DateTimeRange? _range;
+  String? _status; // exact status title, null = any
   bool _showSummary = false;
 
   static const _tabNames = [
@@ -97,9 +99,10 @@ class _DeliveriesTabState extends State<DeliveriesTab> {
     if (_query.isNotEmpty) {
       final q = _query.toLowerCase();
       final hay =
-          '${p.recipientName} ${p.recipientPhone} ${p.trackingCode}'.toLowerCase();
+          '${p.recipientName} ${p.recipientPhone} ${p.trackingCode} ${p.recipientAddress}'.toLowerCase();
       if (!hay.contains(q)) return false;
     }
+    if (_status != null && _statusTitle(p) != _status) return false;
     final paidStatus = p.merchantpayStatus?.toString();
     if (_paid == _Paid.paid && paidStatus != '1') return false;
     if (_paid == _Paid.unpaid && paidStatus != '2') return false;
@@ -117,7 +120,7 @@ class _DeliveriesTabState extends State<DeliveriesTab> {
       _all.where((p) => _matchesTab(p) && _matchesFilters(p)).toList();
 
   int get _activeFilterCount =>
-      (_paid != _Paid.any ? 1 : 0) + (_range != null ? 1 : 0);
+      (_paid != _Paid.any ? 1 : 0) + (_range != null ? 1 : 0) + (_status != null ? 1 : 0);
 
   // ---- UI ----------------------------------------------------------------
   @override
@@ -129,7 +132,14 @@ class _DeliveriesTabState extends State<DeliveriesTab> {
                 physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(AppTokens.gap),
         children: [
-          SectionTitle(I18n.tr('Deliveries')),
+          Row(children: [
+            Expanded(child: SectionTitle(I18n.tr('Deliveries'))),
+            TextButton.icon(
+              onPressed: items.isEmpty ? null : () => _export(items),
+              icon: const Icon(Icons.ios_share, size: 18),
+              label: const Text('Export'),
+            ),
+          ]),
           const SizedBox(height: 8),
           _tabChips(),
           const SizedBox(height: 12),
@@ -203,7 +213,7 @@ class _DeliveriesTabState extends State<DeliveriesTab> {
           controller: _searchCtl,
           onChanged: (v) => setState(() => _query = v.trim()),
           decoration: InputDecoration(
-            hintText: 'Name, phone or tracking code',
+            hintText: 'Name, phone, address or code',
             prefixIcon: const Icon(Icons.search),
             suffixIcon: _query.isEmpty
                 ? null
@@ -330,6 +340,69 @@ class _DeliveriesTabState extends State<DeliveriesTab> {
     );
   }
 
+  /// CSV or PDF of exactly what is on screen (current tab, search, filters).
+  Future<void> _export(List<Parcels> items) async {
+    final kind = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text('Export ${items.length} parcel(s)',
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+          ),
+          ListTile(
+            leading: const Icon(Icons.table_chart_outlined),
+            title: const Text('Excel / CSV'),
+            subtitle: const Text('Opens in Excel and Google Sheets'),
+            onTap: () => Navigator.pop(c, 'csv'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.picture_as_pdf_outlined),
+            title: const Text('PDF'),
+            onTap: () => Navigator.pop(c, 'pdf'),
+          ),
+        ]),
+      ),
+    );
+    if (kind == null) return;
+    final fmt = DateFormat('dd MMM yyyy');
+    String date(Parcels p) {
+      final d = DateTime.tryParse(p.createdAt ?? '');
+      return d == null ? '' : fmt.format(d);
+    }
+
+    const header = ['Tracking code', 'Date', 'Recipient', 'Phone', 'Address', 'Status', 'COD', 'Delivery charge'];
+    final rows = [
+      for (final p in items)
+        [
+          p.trackingCode,
+          date(p),
+          p.recipientName,
+          p.recipientPhone,
+          p.recipientAddress,
+          _statusTitle(p),
+          p.cod ?? 0,
+          p.deliveryCharge ?? 0,
+        ]
+    ];
+    final name = 'parcels_${DateFormat('yyyyMMdd').format(DateTime.now())}';
+    try {
+      if (kind == 'csv') {
+        await ExportUtil.shareCsv(name, header, rows);
+      } else {
+        final cod = items.fold<num>(0, (s, p) => s + _money(p.cod));
+        await ExportUtil.sharePdf(name, 'Parcelo Courier - parcels', header, rows,
+            footer: ['Total: ${items.length} parcel(s)   COD: ৳${NumberFormat.decimalPattern().format(cod)}']);
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not export.')));
+      }
+    }
+  }
+
   Future<void> _call(String? phone) async {
     if (phone == null || phone.isEmpty) return;
     await launchUrl(Uri(scheme: 'tel', path: phone));
@@ -338,6 +411,8 @@ class _DeliveriesTabState extends State<DeliveriesTab> {
   Future<void> _openFilters() async {
     var paid = _paid;
     var range = _range;
+    var status = _status;
+    final titles = _all.map(_statusTitle).toSet().toList()..sort();
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -359,6 +434,21 @@ class _DeliveriesTabState extends State<DeliveriesTab> {
                   label: Text(e.value),
                   selected: paid == e.key,
                   onSelected: (_) => setSheet(() => paid = e.key),
+                ),
+            ]),
+            const SizedBox(height: 12),
+            const Text('Status'),
+            Wrap(spacing: 8, children: [
+              ChoiceChip(
+                label: const Text('Any'),
+                selected: status == null,
+                onSelected: (_) => setSheet(() => status = null),
+              ),
+              for (final t in titles)
+                ChoiceChip(
+                  label: Text(t),
+                  selected: status == t,
+                  onSelected: (_) => setSheet(() => status = t),
                 ),
             ]),
             const SizedBox(height: 12),
@@ -386,6 +476,7 @@ class _DeliveriesTabState extends State<DeliveriesTab> {
                   onPressed: () => setSheet(() {
                     paid = _Paid.any;
                     range = null;
+                    status = null;
                   }),
                   child: const Text('Reset'),
                 ),
@@ -397,6 +488,7 @@ class _DeliveriesTabState extends State<DeliveriesTab> {
                     setState(() {
                       _paid = paid;
                       _range = range;
+                      _status = status;
                     });
                     Navigator.pop(ctx);
                   },

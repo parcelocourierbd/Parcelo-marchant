@@ -1,3 +1,5 @@
+import '../../core/dark_mode.dart';
+import '../../core/app_lock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -324,10 +326,50 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTokens.textMuted)),
                       ),
                       _payment(),
+                      const SizedBox(height: 18),
+                      const Padding(
+                        padding: EdgeInsets.only(left: 4, bottom: 8),
+                        child: Text('App settings',
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTokens.textMuted)),
+                      ),
+                      _appSettings(),
                       const SizedBox(height: 24),
                     ],
                   ),
                 ),
+    );
+  }
+
+  Widget _appSettings() {
+    return AppCard(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: Column(children: [
+        SwitchListTile(
+          secondary: const Icon(Icons.dark_mode_outlined),
+          title: const Text('Dark mode', style: TextStyle(fontWeight: FontWeight.w600)),
+          subtitle: const Text('Easier on the eyes at night'),
+          value: DarkMode.on.value,
+          onChanged: (v) async {
+            await DarkMode.set(v);
+            if (mounted) setState(() {});
+          },
+        ),
+        const Divider(height: 1),
+        SwitchListTile(
+          secondary: const Icon(Icons.fingerprint),
+          title: const Text('App lock', style: TextStyle(fontWeight: FontWeight.w600)),
+          subtitle: const Text('Ask for fingerprint, face or phone PIN when opening the app'),
+          value: AppLock.enabled,
+          onChanged: (v) async {
+            final ok = await AppLock.setEnabled(v);
+            if (!ok && mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                  content: Text('Could not turn it on. Set a screen lock (PIN, pattern or fingerprint) in your phone settings first.')));
+            }
+            if (mounted) setState(() {});
+          },
+        ),
+      ]),
     );
   }
 

@@ -70,6 +70,42 @@ class ParcelStore extends ChangeNotifier {
   String? error;
   DateTime? updated;
   Future<void>? _run;
+  bool fromCache = false; // true while the list is the copy saved on the phone
+  DateTime? cachedAt;
+  DateTime? _lastSave;
+
+  String get _cacheKey => 'parcelCache_$_owner';
+
+  /// Saves the list on the phone, so the app still shows data without internet.
+  void _saveCache({bool force = false}) {
+    final now = DateTime.now();
+    if (!force && _lastSave != null && now.difference(_lastSave!) < const Duration(minutes: 3)) return;
+    _lastSave = now;
+    try {
+      final box = GetStorage();
+      box.write(_cacheKey, jsonEncode(items.map((e) => e.toJson()).toList()));
+      box.write('${_cacheKey}_at', now.toIso8601String());
+    } catch (e) {
+      debugPrint('parcel cache save failed: $e');
+    }
+  }
+
+  void _restoreCache() {
+    if (items.isNotEmpty) return;
+    try {
+      final box = GetStorage();
+      final raw = box.read(_cacheKey);
+      if (raw is! String) return;
+      final list = jsonDecode(raw) as List;
+      items.addAll(list.map((e) => Parcels.fromJson(Map<String, dynamic>.from(e as Map))));
+      cachedAt = DateTime.tryParse('${box.read('${_cacheKey}_at')}');
+      fromCache = items.isNotEmpty;
+      _notify();
+    } catch (e) {
+      debugPrint('parcel cache restore failed: $e');
+      items.clear();
+    }
+  }
 
   /// Notify after the current build/frame work, never in the middle of it.
   void _notify() => scheduleMicrotask(notifyListeners);
@@ -90,6 +126,11 @@ class ParcelStore extends ChangeNotifier {
   }
 
   void clear() {
+    if (_owner != null) {
+      GetStorage().remove(_cacheKey);
+      GetStorage().remove('${_cacheKey}_at');
+    }
+    fromCache = false;
     items.clear();
     updated = null;
     _owner = null;
@@ -147,6 +188,8 @@ class ParcelStore extends ChangeNotifier {
       }
       if (changed) {
         updated = DateTime.now();
+        fromCache = false;
+        _saveCache();
         _notify();
       }
     } catch (e) {
@@ -156,6 +199,7 @@ class ParcelStore extends ChangeNotifier {
 
   Future<void> loadAll({bool force = false, bool silent = false}) {
     _checkOwner();
+    _restoreCache();
     if (_run != null) return _run!;
     if (!force && updated != null && DateTime.now().difference(updated!) < const Duration(minutes: 2)) {
       return Future.value();
@@ -214,6 +258,9 @@ class ParcelStore extends ChangeNotifier {
         ..clear()
         ..addAll(fresh);
       updated = DateTime.now();
+      fromCache = false;
+      error = null;
+      _saveCache(force: true);
     } catch (e) {
       debugPrint('ParcelStore load failed: $e');
       if (fresh.isNotEmpty) {
@@ -221,8 +268,16 @@ class ParcelStore extends ChangeNotifier {
           ..clear()
           ..addAll(fresh);
         updated = DateTime.now();
+        fromCache = false;
       }
-      error = items.isEmpty ? 'Could not load parcels. Pull down to retry.' : 'Some parcels could not be loaded.';
+      if (items.isEmpty) {
+        error = 'Could not load parcels. Pull down to retry.';
+      } else if (fromCache) {
+        final t = cachedAt;
+        error = 'No connection. Showing data saved${t == null ? '' : ' at ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}'}.';
+      } else {
+        error = 'Some parcels could not be loaded.';
+      }
     } finally {
       loading = false;
       _notify();
