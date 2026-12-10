@@ -15,14 +15,13 @@ import 'package:percelo_merchant/Merchant/Orders/CreateOrderScreen.dart';
 import 'package:percelo_merchant/Merchant/Parcel/CreateParcel.dart';
 import 'package:percelo_merchant/Merchant/Parcel/EditParcel.dart';
 import 'package:percelo_merchant/Merchant/Parcel/ParcelDetailScreen.dart';
+import 'package:percelo_merchant/Merchant/Profile/ProfileScreen.dart';
 import 'package:percelo_merchant/Merchant/Parcel/Parcels.dart';
 import 'package:percelo_merchant/Merchant/Parcel/TrackParcel.dart';
 import 'package:percelo_merchant/Merchant/Parcel/TrackParcelDetails.dart';
 import 'package:percelo_merchant/Merchant/Payments/Payments.dart';
 import 'package:percelo_merchant/Merchant/Pickup/PickupRequest.dart';
 import 'package:percelo_merchant/Merchant/Pickup/Pickups.dart';
-import 'package:percelo_merchant/Merchant/Profile/Profile.dart';
-import 'package:percelo_merchant/Merchant/Setting/Setting.dart';
 import 'package:percelo_merchant/Merchant/Support/Support.dart';
 import 'package:percelo_merchant/SplashScreen.dart';
 import 'package:flutter/material.dart';
@@ -150,11 +149,11 @@ void main() async {
       ),
       GetPage(
         name: '/merchant/settings',
-        page: () => QuickTechIT_Setting(),
+        page: () => const ProfileScreen(initialTab: 1),
       ),
       GetPage(
         name: '/merchant/profile',
-        page: () => QuickTechIT_Profile(),
+        page: () => const ProfileScreen(),
       ),
       GetPage(
         name: '/merchant/support',
