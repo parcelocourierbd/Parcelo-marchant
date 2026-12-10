@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:carousel_slider/carousel_slider.dart';
 import 'package:flutter/material.dart';
@@ -56,7 +57,15 @@ class _DashboardTabState extends State<DashboardTab> {
     super.initState();
     _store.addListener(_onStore);
     _refresh();
+    // Balance and the last invoice change on the server without the parcel
+    // list changing, so refresh them quietly every minute.
+    _timer = Timer.periodic(const Duration(minutes: 1), (_) {
+      _loadBalance();
+      if (mounted) setState(() => _lastInvoice = _loadLastInvoice());
+    });
   }
+
+  Timer? _timer;
 
   void _onStore() {
     if (mounted) setState(() {});
@@ -64,6 +73,7 @@ class _DashboardTabState extends State<DashboardTab> {
 
   @override
   void dispose() {
+    _timer?.cancel();
     _store.removeListener(_onStore);
     super.dispose();
   }
@@ -163,8 +173,8 @@ class _DashboardTabState extends State<DashboardTab> {
         children: [
           if (_banners.isNotEmpty && !_bannerHidden) _bannerCarousel(),
           SectionTitle(I18n.tr('Orders')),
-          if (_updated != null)
-            Text('Updated ${DateFormat('hh:mm a').format(_updated!)}. Pull down to refresh.',
+          if ((_store.updated ?? _updated) != null)
+            Text('Updated ${DateFormat('hh:mm a').format((_store.updated ?? _updated)!)}. Refreshes automatically.',
                 style: const TextStyle(color: AppTokens.textMuted, fontSize: 13)),
           const SizedBox(height: 12),
           _filterRow(),

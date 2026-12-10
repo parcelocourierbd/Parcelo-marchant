@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
@@ -11,6 +12,7 @@ import '../Utils/quick_tech_exit_dialog.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/i18n.dart';
+import '../../core/parcel_store.dart';
 import '../../core/shell_nav.dart';
 import '../notification/quick_tech_notification_screen.dart';
 
@@ -25,7 +27,7 @@ class MerchantShell extends StatefulWidget {
   State<MerchantShell> createState() => _MerchantShellState();
 }
 
-class _MerchantShellState extends State<MerchantShell> {
+class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserver {
   late int _index = widget.initialIndex;
   final _scaffoldKey = GlobalKey<ScaffoldState>();
 
@@ -74,11 +76,36 @@ class _MerchantShellState extends State<MerchantShell> {
     super.initState();
     ShellNav.tab.value = _index;
     ShellNav.tab.addListener(_onNav);
+    WidgetsBinding.instance.addObserver(this);
+    ParcelStore.instance.startAutoRefresh();
+    _refreshBadge();
+    _badgeTimer = Timer.periodic(const Duration(minutes: 1), (_) => _refreshBadge());
+  }
+
+  Timer? _badgeTimer;
+
+  Future<void> _refreshBadge() async {
+    try {
+      await MerchantNetwork().getNotificationData();
+      if (mounted) setState(() {});
+    } catch (_) {}
+  }
+
+  /// Coming back to the app: pull fresh data straight away.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ParcelStore.instance.refreshRecent();
+      _refreshBadge();
+    }
   }
 
   @override
   void dispose() {
     ShellNav.tab.removeListener(_onNav);
+    WidgetsBinding.instance.removeObserver(this);
+    _badgeTimer?.cancel();
+    ParcelStore.instance.stopAutoRefresh();
     super.dispose();
   }
 

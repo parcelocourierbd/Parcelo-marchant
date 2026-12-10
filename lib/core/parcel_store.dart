@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -61,23 +62,113 @@ class ParcelStore extends ChangeNotifier {
   static final ParcelStore instance = ParcelStore._();
 
   final List<Parcels> items = [];
+  String? _owner; // account the cached parcels belong to
+  int _step = 20; // page size reported by the server
+  Timer? _timer;
+  int _ticks = 0;
   bool loading = false;
   String? error;
   DateTime? updated;
   Future<void>? _run;
 
-  Future<void> loadAll({bool force = false}) {
+  /// Notify after the current build/frame work, never in the middle of it.
+  void _notify() => scheduleMicrotask(notifyListeners);
+
+  static String _key(Parcels p) => '${p.id ?? p.trackingCode}';
+
+  /// Parcels must never leak between accounts: drop the cache when the
+  /// logged-in merchant changed (logout/login, new registration).
+  void _checkOwner() {
+    final now = GetStorage().read('storageUser')?.toString();
+    if (_owner != now) {
+      items.clear();
+      updated = null;
+      error = null;
+      _owner = now;
+      _notify();
+    }
+  }
+
+  void clear() {
+    items.clear();
+    updated = null;
+    _owner = null;
+    _notify();
+  }
+
+  /// Keeps the numbers live while the app is open: every minute the newest
+  /// pages are re-read (new orders + status changes), every 10 minutes the
+  /// whole list is re-read (older parcels that changed status).
+  void startAutoRefresh() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(minutes: 1), (_) {
+      _ticks++;
+      if (_ticks % 10 == 0) {
+        loadAll(force: true, silent: true);
+      } else {
+        refreshRecent();
+      }
+    });
+  }
+
+  void stopAutoRefresh() {
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  /// Re-reads the newest [pages] pages and merges them into the list:
+  /// changed parcels are replaced, brand new ones are added on top.
+  Future<void> refreshRecent({int pages = 4}) async {
+    _checkOwner();
+    if (_run != null) return;
+    if (items.isEmpty) return loadAll(force: true, silent: true);
+    try {
+      final net = MerchantNetwork();
+      final res = await Future.wait([for (var i = 0; i < pages; i++) net.getParcels(i * _step)]);
+      final at = <String, int>{for (var i = 0; i < items.length; i++) _key(items[i]): i};
+      final fresh = <Parcels>[];
+      final seen = <String>{};
+      var changed = false;
+      for (final pg in res) {
+        for (final p in pg) {
+          final k = _key(p);
+          final i = at[k];
+          if (i != null) {
+            items[i] = p;
+            changed = true;
+          } else if (seen.add(k)) {
+            fresh.add(p);
+          }
+        }
+      }
+      if (fresh.isNotEmpty) {
+        items.insertAll(0, fresh);
+        changed = true;
+      }
+      if (changed) {
+        updated = DateTime.now();
+        _notify();
+      }
+    } catch (e) {
+      debugPrint('refreshRecent failed: $e');
+    }
+  }
+
+  Future<void> loadAll({bool force = false, bool silent = false}) {
+    _checkOwner();
     if (_run != null) return _run!;
     if (!force && updated != null && DateTime.now().difference(updated!) < const Duration(minutes: 2)) {
       return Future.value();
     }
-    return _run = _doLoad().whenComplete(() => _run = null);
+    return _run = _doLoad(silent).whenComplete(() => _run = null);
   }
 
-  Future<void> _doLoad() async {
-    loading = true;
-    error = null;
-    notifyListeners();
+  Future<void> _doLoad(bool silent) async {
+    if (!silent) {
+      loading = true;
+      error = null;
+      _notify();
+    }
     final net = MerchantNetwork();
     final fresh = <Parcels>[];
     final seen = <String>{};
@@ -94,14 +185,15 @@ class ParcelStore extends ChangeNotifier {
     }
 
     try {
-      await StatusNames.ensureLoaded();
+      await StatusNames.ensureLoaded(force: true);
       final first = await net.getParcels(0);
       added(first);
       if (items.isEmpty) {
         items.addAll(fresh);
-        notifyListeners();
+        _notify();
       }
       final step = first.length;
+      if (step > 0) _step = step;
       if (step > 0) {
         const batch = 6;
         var offset = step;
@@ -133,7 +225,7 @@ class ParcelStore extends ChangeNotifier {
       error = items.isEmpty ? 'Could not load parcels. Pull down to retry.' : 'Some parcels could not be loaded.';
     } finally {
       loading = false;
-      notifyListeners();
+      _notify();
     }
   }
 }

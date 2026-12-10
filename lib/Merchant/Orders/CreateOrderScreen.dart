@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:dropdown_search/dropdown_search.dart';
 import 'package:flutter/material.dart';
+import '../../core/parcel_store.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
@@ -403,6 +404,8 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
       areaId: _areaId?.toString(),
       package: _packageId.toString(),
     );
+    // Show the new order (and updated counts) right away.
+    ParcelStore.instance.refreshRecent();
   }
 
   /// The create API has no quantity / item-description fields, so they are

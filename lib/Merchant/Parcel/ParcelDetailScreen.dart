@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -34,17 +36,29 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen> {
   bool _failed = false;
   bool _showLink = false;
 
+  Timer? _timer;
+
   @override
   void initState() {
     super.initState();
     _load();
+    // Status and tracking steps change on the server; keep this page live.
+    _timer = Timer.periodic(const Duration(seconds: 20), (_) => _load(silent: true));
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _failed = false;
-    });
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _loading = true;
+        _failed = false;
+      });
+    }
     try {
       final d = await TrackParcelService().getData(_code);
       if (!mounted) return;
@@ -54,7 +68,7 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen> {
         _loading = false;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || silent) return;
       setState(() {
         _failed = true;
         _loading = false;
