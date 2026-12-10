@@ -7,7 +7,6 @@ Description: QuickTech IT maintains standard quality for Website and Creative De
 import 'package:flutter/material.dart';
 import '../../design/auth_shell.dart';
 import 'package:flutter/services.dart';
-import 'package:get/get.dart';
 import '../../Network/MerchantNetwork.dart';
 
 class QuickTechIT_MerchantForgetPassword extends StatefulWidget {

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'package:carousel_slider/carousel_slider.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -606,7 +607,7 @@ class _TrendPainter extends CustomPainter {
   TextPainter _text(String t, double size, Color c, {FontWeight w = FontWeight.w500}) =>
       TextPainter(
         text: TextSpan(text: t, style: TextStyle(fontSize: size, color: c, fontWeight: w)),
-        textDirection: TextDirection.ltr,
+        textDirection: ui.TextDirection.ltr,
       )..layout();
 
   @override
