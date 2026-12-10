@@ -131,7 +131,7 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
           icon: const Icon(Icons.menu),
           onPressed: () => _scaffoldKey.currentState?.openDrawer(),
         ),
-        title: Image.asset('assets/images/logo.png', height: 32,
+        title: Image.asset('assets/images/parcelo_logo.png', height: 34,
             errorBuilder: (_, __, ___) => const Text('Parcelo')),
         actions: [
           IconButton(

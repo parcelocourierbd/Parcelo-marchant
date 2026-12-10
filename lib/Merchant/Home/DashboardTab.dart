@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:carousel_slider/carousel_slider.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:get_storage/get_storage.dart';
 import 'package:intl/intl.dart';
 import '../../Models/MerchantDashboardModel.dart';
 import '../../core/i18n.dart';
@@ -121,7 +122,10 @@ class _DashboardTabState extends State<DashboardTab> {
       final u = await MerchantNetwork().getUserData();
       final bank = (u.nameOfBank ?? '').toString().trim();
       final ac = (u.bankAcNo ?? '').toString().trim();
-      if (bank.isEmpty && ac.isEmpty) return;
+      if (bank.isEmpty && ac.isEmpty) {
+        if (mounted) setState(() {});
+        return;
+      }
       final tail = ac.length > 4 ? ac.substring(ac.length - 4) : ac;
       if (mounted) setState(() => _bankLine = 'To $bank ${ac.isEmpty ? '' : '••••$tail'}'.trim());
     } catch (_) {}
@@ -163,23 +167,28 @@ class _DashboardTabState extends State<DashboardTab> {
 
   String _money(num? v) => '৳${_num.format(v ?? 0)}';
 
+  String get _userName {
+    final n = (GetStorage().read('userName') ?? '').toString().trim();
+    return n;
+  }
+
   @override
   Widget build(BuildContext context) {
     final d = _data;
+    final rows = _store.items.where(_inPeriod).toList();
     return RefreshIndicator(
       onRefresh: _refresh,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(AppTokens.gap),
+        padding: const EdgeInsets.fromLTRB(AppTokens.gap, 10, AppTokens.gap, 24),
         children: [
+          _hero(rows, d),
+          const SizedBox(height: 14),
+          _quickActions(),
+          const SizedBox(height: 14),
           if (_banners.isNotEmpty && !_bannerHidden) _bannerCarousel(),
-          SectionTitle(I18n.tr('Orders')),
-          if ((_store.updated ?? _updated) != null)
-            Text('Updated ${DateFormat('hh:mm a').format((_store.updated ?? _updated)!)}. Refreshes automatically.',
-                style: const TextStyle(color: AppTokens.textMuted, fontSize: 13)),
-          const SizedBox(height: 12),
           _filterRow(),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           if (_loading && _store.items.isEmpty)
             const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator()))
           else if (_failed)
@@ -192,28 +201,282 @@ class _DashboardTabState extends State<DashboardTab> {
           else ...[
             if (d != null) _pendingActions(d),
             _insightCard(),
-            const SizedBox(height: 12),
-            StatTile(
-              label: I18n.tr('Upcoming payment'),
-              value: _money(_due ?? d?.merchantUnpaid),
-              caption: _bankLine ?? 'Tap to view details or request payment',
-              icon: Icons.account_balance_wallet_outlined,
-              onTap: () => Get.to(() => BalanceDetails()),
-            ),
-            const SizedBox(height: 10),
-            StatTile(
-              label: I18n.tr('Amount paid'),
-              value: _money(_paidAll ?? d?.merchantPaid),
-              caption: 'Paid out to you so far (all time)',
-              icon: Icons.check_circle_outline,
-            ),
-            const SizedBox(height: 10),
-            _lastInvoiceCard(),
+            const SizedBox(height: 14),
+            _paymentsCard(d),
           ],
-          const SizedBox(height: 24),
+          if ((_store.updated ?? _updated) != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: Center(
+                child: Text(
+                    'Updated ${DateFormat('hh:mm a').format((_store.updated ?? _updated)!)} · refreshes automatically',
+                    style: const TextStyle(color: AppTokens.textMuted, fontSize: 12)),
+              ),
+            ),
         ],
       ),
     );
+  }
+
+  bool _isDelivered(String title) {
+    final t = title.toLowerCase();
+    return t.contains('deliver') && !t.contains('hub') && !t.contains('assign') && !t.contains('partial');
+  }
+
+  // ---- hero --------------------------------------------------------------
+  Widget _hero(List<Parcels> rows, MerchantDashboardModel? d) {
+    final total = rows.length;
+    final delivered = rows.where((p) => _isDelivered(StatusNames.title(p.status))).length;
+    final rate = total == 0 ? 0 : (delivered / total * 100);
+    final name = _userName;
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(22),
+        gradient: const LinearGradient(
+          colors: [Color(0xFF03402F), AppTokens.primaryDark, AppTokens.primary],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        boxShadow: [
+          BoxShadow(color: AppTokens.primary.withValues(alpha: 0.28), blurRadius: 18, offset: const Offset(0, 8)),
+        ],
+      ),
+      child: Stack(children: [
+        // decorative rings + the red "speed line" from the logo
+        Positioned(
+          right: -50,
+          top: -50,
+          child: Container(
+            width: 190,
+            height: 190,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white.withValues(alpha: 0.10), width: 26),
+            ),
+          ),
+        ),
+        Positioned(
+          right: 30,
+          bottom: -70,
+          child: Container(
+            width: 150,
+            height: 150,
+            decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: 0.05)),
+          ),
+        ),
+        Positioned(
+          left: 0,
+          top: 22,
+          child: Container(
+            width: 5,
+            height: 44,
+            decoration: const BoxDecoration(
+              color: Color(0xFFF42B45),
+              borderRadius: BorderRadius.horizontal(right: Radius.circular(4)),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 18, 16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(name.isEmpty ? 'Welcome back' : 'Hello, $name',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white70, fontSize: 14, fontWeight: FontWeight.w500)),
+            const SizedBox(height: 10),
+            Text(I18n.tr('Upcoming payment'),
+                style: const TextStyle(color: Colors.white70, fontSize: 13)),
+            const SizedBox(height: 2),
+            Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(_money(_due ?? d?.merchantUnpaid),
+                      style: const TextStyle(
+                          color: Colors.white, fontSize: 38, fontWeight: FontWeight.w800, height: 1.1)),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Material(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(30),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(30),
+                  onTap: () => Get.to(() => BalanceDetails()),
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Text('Details',
+                          style: TextStyle(color: AppTokens.primaryDark, fontWeight: FontWeight.w700)),
+                      SizedBox(width: 2),
+                      Icon(Icons.arrow_forward_rounded, size: 16, color: AppTokens.primaryDark),
+                    ]),
+                  ),
+                ),
+              ),
+            ]),
+            if (_bankLine != null) ...[
+              const SizedBox(height: 4),
+              Row(children: [
+                const Icon(Icons.account_balance_outlined, size: 14, color: Colors.white60),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(_bankLine!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white60, fontSize: 12.5)),
+                ),
+              ]),
+            ],
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(children: [
+                _heroStat(_num.format(total), I18n.tr('Total orders')),
+                _heroDivider(),
+                _heroStat(_num.format(delivered), I18n.tr('Delivered')),
+                _heroDivider(),
+                _heroStat('${rate.toStringAsFixed(rate == rate.roundToDouble() ? 0 : 1)}%', 'Success rate'),
+              ]),
+            ),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  Widget _heroDivider() => Container(width: 1, height: 30, color: Colors.white24);
+
+  Widget _heroStat(String value, String label) => Expanded(
+        child: Column(children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(value,
+                style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w800)),
+          ),
+          const SizedBox(height: 2),
+          Text(label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white70, fontSize: 11.5)),
+        ]),
+      );
+
+  // ---- quick actions -----------------------------------------------------
+  Widget _quickActions() {
+    final items = <(IconData, String, Color, VoidCallback)>[
+      (Icons.add_box_rounded, 'New order', AppTokens.primary, () => Get.toNamed('/merchant/order/new')),
+      (Icons.location_searching_rounded, 'Track', AppTokens.info, () => Get.toNamed('/merchant/parcel/track')),
+      (Icons.two_wheeler_rounded, 'Pickups', AppTokens.accent, () => Get.toNamed('/merchant/pickup/list')),
+      (Icons.receipt_long_rounded, 'Invoices', const Color(0xFF8B5CF6), () => ShellNav.tab.value = 2),
+      (Icons.sell_rounded, 'Pricing', const Color(0xFFE8738A), () => Get.toNamed('/merchant/pricing')),
+      (Icons.map_rounded, 'Coverage', const Color(0xFF0EA5A4), () => Get.toNamed('/merchant/coverage')),
+    ];
+    return SizedBox(
+      height: 88,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: items.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 10),
+        itemBuilder: (_, i) {
+          final it = items[i];
+          return InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: it.$4,
+            child: Container(
+              width: 76,
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              decoration: BoxDecoration(
+                color: AppTokens.surface,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppTokens.border),
+              ),
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: it.$3.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(it.$1, color: it.$3, size: 22),
+                ),
+                const SizedBox(height: 6),
+                Text(I18n.tr(it.$2),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+              ]),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  // ---- payments ----------------------------------------------------------
+  Widget _paymentsCard(MerchantDashboardModel? d) {
+    return AppCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Expanded(
+            child: Text('Payments', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+          ),
+          TextButton(
+            onPressed: () => ShellNav.tab.value = 2,
+            child: const Text('All invoices'),
+          ),
+        ]),
+        _payRow(Icons.check_circle_rounded, AppTokens.primary, I18n.tr('Amount paid'),
+            'Paid out to you so far', _money(_paidAll ?? d?.merchantPaid)),
+        const Divider(height: 22),
+        FutureBuilder<InvoiceSummary?>(
+          future: _lastInvoice,
+          builder: (context, snap) {
+            final s = snap.data;
+            String value = '...';
+            String sub = '';
+            if (snap.connectionState == ConnectionState.done) {
+              if (s == null) {
+                value = '—';
+                sub = 'No invoices yet';
+              } else {
+                value = _money(s.receivable);
+                final dt = DateTime.tryParse(s.payment.createdAt ?? '');
+                sub = 'Invoice #${s.payment.id}${dt == null ? '' : ' · ${DateFormat('dd MMM, yyyy').format(dt)}'}';
+              }
+            }
+            return _payRow(Icons.receipt_long_rounded, const Color(0xFF8B5CF6), I18n.tr('Last invoice'), sub, value);
+          },
+        ),
+      ]),
+    );
+  }
+
+  Widget _payRow(IconData icon, Color c, String title, String sub, String value) {
+    return Row(children: [
+      Container(
+        width: 42,
+        height: 42,
+        decoration: BoxDecoration(color: c.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(13)),
+        child: Icon(icon, color: c),
+      ),
+      const SizedBox(width: 12),
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+          if (sub.isNotEmpty)
+            Text(sub, style: const TextStyle(color: AppTokens.textMuted, fontSize: 12.5)),
+        ]),
+      ),
+      Text(value, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+    ]);
   }
 
   Widget _bannerCarousel() {
@@ -243,41 +506,58 @@ class _DashboardTabState extends State<DashboardTab> {
   }
 
   Widget _filterRow() {
-    return Row(children: [
-      Expanded(
-        child: DropdownButtonFormField<String>(
-          key: ValueKey('f-$_filter-${_range != null}'),
-          initialValue: _range == null ? _filter : null,
-          isExpanded: true,
-          hint: Text(_range == null
-              ? 'Period'
-              : '${DateFormat('dd MMM').format(_range!.start)} - ${DateFormat('dd MMM').format(_range!.end)}'),
-          decoration: const InputDecoration(prefixIcon: Icon(Icons.calendar_today, size: 18)),
-          items: _filters.entries
-              .map((e) => DropdownMenuItem(value: e.key, child: Text(e.value)))
-              .toList(),
-          onChanged: (v) {
-            if (v == null) return;
-            setState(() {
-              _filter = v;
-              _range = null;
-            });
-          },
+    Widget pill(String label, bool on, VoidCallback tap, {IconData? icon}) => Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: ChoiceChip(
+            label: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (icon != null) ...[Icon(icon, size: 16, color: on ? Colors.white : AppTokens.textMuted), const SizedBox(width: 5)],
+              Text(label),
+            ]),
+            selected: on,
+            showCheckmark: false,
+            onSelected: (_) => tap(),
+            selectedColor: AppTokens.primary,
+            backgroundColor: AppTokens.surface,
+            side: BorderSide(color: on ? AppTokens.primary : AppTokens.border),
+            labelStyle: TextStyle(
+                color: on ? Colors.white : AppTokens.text, fontWeight: FontWeight.w600, fontSize: 13),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+          ),
+        );
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Text('Overview', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 10),
+      SizedBox(
+        child: SizedBox(
+          height: 40,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            reverse: false,
+            children: [
+              for (final e in _filters.entries)
+                pill(e.value, _range == null && _filter == e.key, () => setState(() {
+                      _filter = e.key;
+                      _range = null;
+                    })),
+              pill(
+                _range == null
+                    ? 'Custom'
+                    : '${DateFormat('dd MMM').format(_range!.start)} - ${DateFormat('dd MMM').format(_range!.end)}',
+                _range != null,
+                () async {
+                  final r = await showDateRangePicker(
+                    context: context,
+                    firstDate: DateTime(2020),
+                    lastDate: DateTime.now(),
+                    initialDateRange: _range,
+                  );
+                  if (r != null) setState(() => _range = r);
+                },
+                icon: Icons.date_range,
+              ),
+            ],
+          ),
         ),
-      ),
-      const SizedBox(width: 8),
-      OutlinedButton(
-        style: OutlinedButton.styleFrom(minimumSize: const Size(0, 50)),
-        onPressed: () async {
-          final r = await showDateRangePicker(
-            context: context,
-            firstDate: DateTime(2020),
-            lastDate: DateTime.now(),
-            initialDateRange: _range,
-          );
-          if (r != null) setState(() => _range = r);
-        },
-        child: const Icon(Icons.date_range),
       ),
     ]);
   }
@@ -346,16 +626,20 @@ class _DashboardTabState extends State<DashboardTab> {
     ];
     final total = rows.length;
     final totalAmt = codOf(rows);
-    return Column(children: [
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       _trendCard(rows, total, totalAmt),
+      const SizedBox(height: 18),
+      const Text('Parcels by status', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
       const SizedBox(height: 10),
-      // One bordered tile per status, two per row.
+      if (total > 0) _statusBar(parts, total),
+      const SizedBox(height: 12),
+      // One tile per status, two per row.
       LayoutBuilder(builder: (context, c) {
         final w = (c.maxWidth - 10) / 2;
         return Wrap(
           spacing: 10,
           runSpacing: 10,
-          children: [for (final p in parts) SizedBox(width: w, height: 118, child: _statusTile(p, total))],
+          children: [for (final p in parts) SizedBox(width: w, height: 112, child: _statusTile(p, total))],
         );
       }),
     ]);
@@ -436,41 +720,6 @@ class _DashboardTabState extends State<DashboardTab> {
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(children: [
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              colors: [AppTokens.primaryDark, AppTokens.primary],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-          child: Row(children: [
-            const Icon(Icons.inventory_2_outlined, color: Colors.white, size: 34),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(I18n.tr('Total orders'), style: const TextStyle(color: Colors.white70, fontSize: 13)),
-                Text(_num.format(total),
-                    style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w800)),
-              ]),
-            ),
-            Container(width: 1, height: 44, color: Colors.white30),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Total parcel value', style: TextStyle(color: Colors.white70, fontSize: 13)),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(_money(totalAmt),
-                      style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w800)),
-                ),
-              ]),
-            ),
-          ]),
-        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -480,7 +729,7 @@ class _DashboardTabState extends State<DashboardTab> {
               const Expanded(
                 child: Text('Orders trend', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
               ),
-              const StatusChip('Total orders', tone: ChipTone.success),
+              StatusChip('Value ${_money(totalAmt)}', tone: ChipTone.success),
             ]),
             const SizedBox(height: 10),
             if (data.length < 2)
@@ -500,39 +749,64 @@ class _DashboardTabState extends State<DashboardTab> {
     );
   }
 
+  Widget _statusBar(List<_Slice> parts, int total) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: SizedBox(
+        height: 12,
+        child: Row(children: [
+          for (final p in parts)
+            Expanded(
+              flex: math.max(1, (p.value / total * 1000).round()),
+              child: Container(color: p.color),
+            ),
+        ]),
+      ),
+    );
+  }
+
   Widget _statusTile(_Slice p, int total) {
     final pct = total == 0 ? 0.0 : p.value / total * 100;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppTokens.surface,
-        borderRadius: BorderRadius.circular(AppTokens.radius),
-        border: Border.all(color: p.color, width: 1.6),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        Row(children: [
-          Container(width: 12, height: 12, decoration: BoxDecoration(color: p.color, shape: BoxShape.circle)),
-          const SizedBox(width: 8),
+    return InkWell(
+      borderRadius: BorderRadius.circular(AppTokens.radius),
+      onTap: () => ShellNav.tab.value = 1,
+      child: Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: Color.alphaBlend(p.color.withValues(alpha: 0.07), AppTokens.surface),
+          borderRadius: BorderRadius.circular(AppTokens.radius),
+          border: Border.all(color: p.color.withValues(alpha: 0.35)),
+        ),
+        child: Row(children: [
+          Container(width: 5, color: p.color),
           Expanded(
-            child: Text(p.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w600)),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 12, 10, 10),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(p.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
+                    Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                      Text('${p.value}',
+                          style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, height: 1)),
+                      const SizedBox(width: 8),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 2),
+                        child: Text('${pct.toStringAsFixed(pct == pct.roundToDouble() ? 0 : 1)}%',
+                            style: TextStyle(fontSize: 12.5, color: p.color, fontWeight: FontWeight.w700)),
+                      ),
+                    ]),
+                    Text(p.amount != null ? _money(p.amount) : ' ',
+                        style: const TextStyle(color: AppTokens.textMuted, fontSize: 13)),
+                  ]),
+            ),
           ),
         ]),
-        Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-          Text('${p.value}', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
-          const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            decoration: BoxDecoration(color: AppTokens.bg, borderRadius: BorderRadius.circular(6)),
-            child: Text('${pct.toStringAsFixed(pct == pct.roundToDouble() ? 0 : 1)}%',
-                style: const TextStyle(fontSize: 12, color: AppTokens.textMuted)),
-          ),
-        ]),
-        // Always the same three rows, so every tile has the same layout.
-        Text(p.amount != null ? _money(p.amount) : ' ', style: const TextStyle(color: AppTokens.textMuted)),
-      ]),
+      ),
     );
   }
 
@@ -560,33 +834,6 @@ class _DashboardTabState extends State<DashboardTab> {
           ),
         ]),
       ),
-    );
-  }
-
-  Widget _lastInvoiceCard() {
-    return FutureBuilder<InvoiceSummary?>(
-      future: _lastInvoice,
-      builder: (context, snap) {
-        final s = snap.data;
-        String value = '...';
-        String? caption;
-        if (snap.connectionState == ConnectionState.done) {
-          if (s == null) {
-            value = '—';
-            caption = 'No invoices yet';
-          } else {
-            value = _money(s.receivable);
-            final dt = DateTime.tryParse(s.payment.createdAt ?? '');
-            caption = 'Invoice #${s.payment.id}${dt == null ? '' : '  •  ${DateFormat('dd MMM, yyyy').format(dt)}'}';
-          }
-        }
-        return StatTile(
-          label: I18n.tr('Last invoice'),
-          value: value,
-          caption: caption,
-          icon: Icons.receipt_long_outlined,
-        );
-      },
     );
   }
 }
