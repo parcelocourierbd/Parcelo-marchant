@@ -1,4 +1,3 @@
-import '../../core/dark_mode.dart';
 import '../../core/app_lock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -344,17 +343,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return AppCard(
       padding: const EdgeInsets.symmetric(horizontal: 6),
       child: Column(children: [
-        SwitchListTile(
-          secondary: const Icon(Icons.dark_mode_outlined),
-          title: const Text('Dark mode', style: TextStyle(fontWeight: FontWeight.w600)),
-          subtitle: const Text('Easier on the eyes at night'),
-          value: DarkMode.on.value,
-          onChanged: (v) async {
-            await DarkMode.set(v);
-            if (mounted) setState(() {});
-          },
-        ),
-        const Divider(height: 1),
         SwitchListTile(
           secondary: const Icon(Icons.fingerprint),
           title: const Text('App lock', style: TextStyle(fontWeight: FontWeight.w600)),

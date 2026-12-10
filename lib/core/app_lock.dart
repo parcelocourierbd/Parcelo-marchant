@@ -1,4 +1,3 @@
-import 'dark_mode.dart';
 import 'package:flutter/material.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:local_auth/local_auth.dart';
@@ -119,7 +118,7 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
                 child: Padding(
                   padding: const EdgeInsets.all(32),
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    DarkSafe(child: Image.asset('assets/images/parcelo_logo.png', height: 56)),
+                    Image.asset('assets/images/parcelo_logo.png', height: 56),
                     const SizedBox(height: 32),
                     const Icon(Icons.lock_outline_rounded, size: 52, color: AppTokens.primary),
                     const SizedBox(height: 12),

@@ -1,4 +1,3 @@
-import '../../core/dark_mode.dart';
 import '../More/more_screens.dart';
 import '../../core/notif_read.dart';
 import 'dart:async';
@@ -133,10 +132,8 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
           icon: const Icon(Icons.menu),
           onPressed: () => _scaffoldKey.currentState?.openDrawer(),
         ),
-        title: DarkSafe(
-          child: Image.asset('assets/images/parcelo_logo.png', height: 34,
-              errorBuilder: (_, __, ___) => const Text('Parcelo')),
-        ),
+        title: Image.asset('assets/images/parcelo_logo.png', height: 34,
+            errorBuilder: (_, __, ___) => const Text('Parcelo')),
         actions: [
           IconButton(
             onPressed: () => Get.to(() => const NotificationScreen()),
@@ -266,7 +263,7 @@ class _ShellDrawer extends StatelessWidget {
                         padding: const EdgeInsets.all(5),
                         decoration: BoxDecoration(
                             color: AppTokens.primarySoft, borderRadius: BorderRadius.circular(10)),
-                        child: DarkSafe(child: Image.asset('assets/images/parcelo_logo.png', fit: BoxFit.contain)),
+                        child: Image.asset('assets/images/parcelo_logo.png', fit: BoxFit.contain),
                       ),
                       const SizedBox(width: 10),
                       Expanded(

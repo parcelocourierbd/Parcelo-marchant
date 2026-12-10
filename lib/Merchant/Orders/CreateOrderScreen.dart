@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:dropdown_search/dropdown_search.dart';
 import 'package:flutter/material.dart';
 import '../../core/parcel_store.dart';
+import '../../Models/ParcelModel.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
@@ -390,7 +391,33 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
     ]);
   }
 
+  bool _submitting = false;
+
+  static String _norm(String? s) {
+    var d = (s ?? '').replaceAll(RegExp(r'[^0-9]'), '');
+    if (d.startsWith('880')) d = d.substring(3);
+    if (d.startsWith('0')) d = d.substring(1);
+    return d;
+  }
+
+  /// A parcel to the same phone number created in the last 24 hours
+  /// (cancelled parcels do not count).
+  Parcels? _recentDuplicate() {
+    final n = _norm(_phone.text);
+    if (n.isEmpty) return null;
+    final now = DateTime.now();
+    for (final p in ParcelStore.instance.items) {
+      if (_norm(p.recipientPhone) != n) continue;
+      if (StatusNames.title(p.status).toLowerCase().contains('cancel')) continue;
+      final d = DateTime.tryParse(p.createdAt ?? '');
+      if (d == null) continue;
+      if (now.difference(d) < const Duration(hours: 24)) return p;
+    }
+    return null;
+  }
+
   Future<void> _submit() async {
+    if (_submitting) return;
     if (_packageId == null) {
       setState(() {
         _showManual = true;
@@ -399,6 +426,44 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
       return;
     }
     if (!_formKey.currentState!.validate()) return;
+    _submitting = true;
+    try {
+      // Pick up orders made elsewhere (web panel, another phone) first.
+      await ParcelStore.instance.refreshRecent();
+      final dup = _recentDuplicate();
+      if (dup != null) {
+        if (!mounted) return;
+        final at = DateTime.tryParse(dup.createdAt ?? '');
+        final left = at == null ? null : const Duration(hours: 24) - DateTime.now().difference(at);
+        await showDialog<void>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: const Text('Already ordered'),
+            content: Text(
+                'A parcel for ${_phone.text.trim()} was already created in the last 24 hours '
+                '(CN#${dup.trackingCode ?? ''}). The same number can be used again after '
+                '${left == null ? '24 hours' : '${left.inHours}h ${left.inMinutes % 60}m'}.'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(c), child: const Text('OK')),
+              TextButton(
+                onPressed: () {
+                  Navigator.pop(c);
+                  Get.toNamed('/merchant/parcel/details/${dup.trackingCode}');
+                },
+                child: const Text('View parcel'),
+              ),
+            ],
+          ),
+        );
+        return;
+      }
+      await _create();
+    } finally {
+      _submitting = false;
+    }
+  }
+
+  Future<void> _create() async {
     await MerchantNetwork().createRedBugParcel(
       cod: _cod.text,
       selfPrice: _merchantOrderId.text,

@@ -1,6 +1,5 @@
 
 import 'core/app_lock.dart';
-import 'core/dark_mode.dart';
 import 'Merchant/More/more_screens.dart';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
@@ -52,7 +51,7 @@ void main() async {
     initialRoute: '/',
     // home: QuicktechIT_MerchantOTPVerification(),
     defaultTransition: Transition.fade,
-    builder: (context, child) => DarkModeWrapper(child: LockGate(child: child ?? const SizedBox.shrink())),
+    builder: (context, child) => LockGate(child: child ?? const SizedBox.shrink()),
 
     /*translations: LocalizationService(),
     locale: LocalizationService.fallbackLocale,
