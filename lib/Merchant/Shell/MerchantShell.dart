@@ -199,7 +199,7 @@ class _MerchantShellState extends State<MerchantShell> with WidgetsBindingObserv
 class _ShellDrawer extends StatelessWidget {
   const _ShellDrawer();
 
-  static const _fb = 'https://www.facebook.com/parcelocourier';
+  static const _fb = 'https://www.facebook.com/share/g/1ACWwtP68h/';
 
   @override
   Widget build(BuildContext context) {
