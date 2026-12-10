@@ -22,6 +22,8 @@ class I18n {
     'Requests': 'রিকোয়েস্ট',
     'Order': 'অর্ডার',
     'Stores': 'স্টোর',
+    'Pricing': 'প্রাইসিং',
+    'Coverage areas': 'কভারেজ এরিয়া',
     'Mission': 'মিশন',
     'All parcels': 'সব পার্সেল',
     'Track parcel': 'পার্সেল ট্র্যাক',

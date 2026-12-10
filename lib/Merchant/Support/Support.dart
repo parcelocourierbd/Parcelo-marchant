@@ -5,11 +5,11 @@ Description: Enhanced Support Screen with integrated message form and elegant UI
 */
 
 import 'package:flutter/material.dart';
+import '../../design/app_theme.dart';
 import 'package:get/get.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:percelo_merchant/GlobalUtils/Decoration.dart';
 import 'package:percelo_merchant/GlobalUtils/UI_Colors.dart';
-import 'package:percelo_merchant/Merchant/Utils/MerchantBottomBar.dart';
 import 'package:percelo_merchant/Network/MerchantNetwork.dart';
 import '../Dashboard/news/quick_tech_news_screen.dart';
 
@@ -76,16 +76,12 @@ class QuickTechIT_SupportState extends State<QuickTechIT_Support> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(bottom: Radius.circular(20)),
-        ),
         elevation: 0,
-        backgroundColor: UIColors.primaryColor,
+        backgroundColor: AppTokens.primary,
         iconTheme: const IconThemeData(color: Colors.white),
         title: const Text("Support", style: TextStyle(color: Colors.white)),
       ),
-      backgroundColor: UIColors.pageBackground,
-      bottomNavigationBar: MerchantBottomBar(),
+      backgroundColor: AppTokens.bg,
       body: SingleChildScrollView(
         physics: const BouncingScrollPhysics(),
         padding: const EdgeInsets.all(20),

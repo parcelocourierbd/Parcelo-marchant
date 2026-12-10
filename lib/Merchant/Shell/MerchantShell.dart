@@ -203,7 +203,16 @@ class _ShellDrawer extends StatelessWidget {
           item(Icons.inventory_2_outlined, I18n.tr('All parcels'), '/merchant/parcel/list'),
           item(Icons.travel_explore, I18n.tr('Track parcel'), '/merchant/parcel/track'),
           item(Icons.local_shipping_outlined, I18n.tr('Pickups'), '/merchant/pickup/list'),
-          item(Icons.payments_outlined, I18n.tr('Payments'), '/merchant/payments'),
+          ListTile(
+            leading: const Icon(Icons.payments_outlined),
+            title: Text(I18n.tr('Payments')),
+            onTap: () {
+              Get.back();
+              ShellNav.tab.value = 2; // Invoices tab
+            },
+          ),
+          item(Icons.sell_outlined, I18n.tr('Pricing'), '/merchant/pricing'),
+          item(Icons.map_outlined, I18n.tr('Coverage areas'), '/merchant/coverage'),
           item(Icons.help_outline, I18n.tr('Help center'), '/merchant/support'),
           item(Icons.settings_outlined, I18n.tr('Settings'), '/merchant/settings'),
           const Spacer(),

@@ -1,140 +1,82 @@
-/*
-Author: QuickTech IT
-Author URI: http://quicktech-ltd.com;
-Description: QuickTech IT maintain standard quality for Website and Creative Design
-*/
-
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:lottie/lottie.dart';
-import 'package:percelo_merchant/Merchant/Parcel/track_parcel_notes_view.dart';
-import '../../GlobalUtils/Decoration.dart';
-import '../../GlobalUtils/UI_Colors.dart';
-import '../../responsive_flutter.dart';
-import '../Utils/MerchantBottomBar.dart';
+
+import '../../design/app_theme.dart';
+import '../../design/widgets.dart';
 
 // ignore: camel_case_types
 class QuickTechIT_TrackParcel extends StatefulWidget {
   const QuickTechIT_TrackParcel({super.key});
 
   @override
-  QuickTechIT_TrackParcelState createState() =>
-      QuickTechIT_TrackParcelState();
+  State<QuickTechIT_TrackParcel> createState() => _TrackParcelState();
 }
 
-// ignore: camel_case_types
-class QuickTechIT_TrackParcelState extends State<QuickTechIT_TrackParcel> {
-  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
-
-  TextEditingController idController =  TextEditingController();
-
-  void initState() {
-    super.initState();
-  }
+class _TrackParcelState extends State<QuickTechIT_TrackParcel> {
+  final _ctl = TextEditingController();
+  String? _error;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
+  void dispose() {
+    _ctl.dispose();
+    super.dispose();
+  }
+
+  void _go() {
+    final code = _ctl.text.trim();
+    if (code.isEmpty) {
+      setState(() => _error = 'Enter a tracking number');
+      return;
+    }
+    setState(() => _error = null);
+    Get.toNamed('/merchant/parcel/details/$code');
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      bottomNavigationBar: MerchantBottomBar(),
+      backgroundColor: AppTokens.bg,
       appBar: AppBar(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(
-            bottom: Radius.circular(20),
-          ),
-        ),
-        elevation: 0,
-        leading: GestureDetector(
-            onTap: (){
-              Get.back();
-            },
-            child: Icon(Icons.arrow_back,color: Colors.white,)),
-        backgroundColor: UIColors.primaryColor,
-        iconTheme: IconThemeData(color: Colors.white),
-        automaticallyImplyLeading: false,
-        // leading: IconButton(
-        //   icon: Icon(Icons.arrow_back, color: Colors.white),
-        //   onPressed: () => Get.back(),
-        // ),
-        title: Text(
-          "Track parcels",
-          style: TextStyle(color: Colors.white),
-        ),
+        backgroundColor: AppTokens.primary,
+        foregroundColor: Colors.white,
+        title: const Text('Track parcel', style: TextStyle(fontWeight: FontWeight.w700)),
       ),
-      backgroundColor: UIColors.pageBackground,
-      //endDrawer: NavigationDrawer(),
-      body: SingleChildScrollView(
-          physics: BouncingScrollPhysics(),
-          padding: EdgeInsets.symmetric(horizontal: 20),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              children: <Widget>[
-                Lottie.asset("assets/images/Tracking my package (1).json"),
-
-                SizedBox(
-                    width: Get.width,
-                    child: Text('Track Parcel',
-                        style: TextStyle(
-                            fontSize:
-                                ResponsiveFlutter.of(context).fontSize(2),
-                            color: UIColors.blackColor),
-                        textAlign: TextAlign.left)),
-                SizedBox(
-                  height: 5,
+      body: ListView(
+        padding: const EdgeInsets.all(AppTokens.gap),
+        children: [
+          AppCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const CircleAvatar(
+                radius: 26,
+                backgroundColor: AppTokens.primarySoft,
+                child: Icon(Icons.travel_explore, color: AppTokens.primary, size: 28),
+              ),
+              const SizedBox(height: 14),
+              const Text('Where is my parcel?',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              const Text('Enter the tracking number to see its full journey.',
+                  style: TextStyle(color: AppTokens.textMuted)),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _ctl,
+                textInputAction: TextInputAction.search,
+                onSubmitted: (_) => _go(),
+                decoration: InputDecoration(
+                  hintText: 'Tracking number',
+                  errorText: _error,
+                  prefixIcon: const Icon(Icons.search),
                 ),
-                Container(
-                  decoration: CustomDecoration().textFieldDecoration(),
-                  child: TextFormField(
-                    controller: idController,
-                    // keyboardType: TextInputType.number,
-                    // validator: (value) =>
-                    //     value == "" ? 'Please enter Track Number' : null,
-                    // inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    decoration: InputDecoration(
-                      contentPadding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
-                      border: InputBorder.none,
-                      hintStyle:
-                          TextStyle(color: Colors.grey.withValues(alpha: 0.8)),
-                      hintText: 'Enter Your Track Number',
-                    ),
-                  ),
-                ),
-                SizedBox(
-                  height: 50,
-                ),
-                Container(
-                  width: Get.width,
-                  decoration: CustomDecoration().buttonDecoration(),
-                  child: TextButton(
-                    style: ButtonStyle(
-                        padding:
-                            WidgetStateProperty.all(EdgeInsets.all(8.0))),
-                    onPressed: () {
-                      if (_formKey.currentState!.validate()) {
-                        // Get.toNamed(
-                        //     '/merchant/parcel/track/${idController.text}');
-                        Get.to(TrackParcelDetailsView(
-                          trackParcelId: idController.text,
-                        ));
-                      }
-                    },
-                    child: Text(
-                      'search',
-                      style: TextStyle(
-                          fontSize:
-                              ResponsiveFlutter.of(context).fontSize(2.2),
-                          color: Colors.white),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          )),
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(onPressed: _go, child: const Text('Track')),
+              ),
+            ]),
+          ),
+        ],
+      ),
     );
   }
 }

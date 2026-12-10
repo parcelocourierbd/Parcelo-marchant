@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:percelo_merchant/Network/MerchantNetwork.dart';
-import '../../../GlobalUtils/UI_Colors.dart';
-import '../../../GlobalUtils/custom_loader.dart';
-import '../../Utils/kText.dart';
+
+import '../../../design/app_theme.dart';
+import '../../../design/widgets.dart';
 import '../widget/html_view.dart';
 import 'controller/pricing_controller.dart';
 
@@ -15,109 +15,73 @@ class PricingPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppTokens.bg,
       appBar: AppBar(
-        backgroundColor: UIColors.primaryColor,
-        leading: GestureDetector(
-          onTap: () => Get.back(),
-          child: const Icon(Icons.arrow_back, color: Colors.white),
-        ),
-        title: const KText(
-          text: 'Pricing',
-          color: Colors.white,
-          fontSize: 20,
-          fontWeight: FontWeight.w600,
-        ),
-        centerTitle: true,
-        elevation: 0,
+        backgroundColor: AppTokens.primary,
+        foregroundColor: Colors.white,
+        title: const Text('Pricing', style: TextStyle(fontWeight: FontWeight.w700)),
       ),
-
       body: Obx(() {
         if (pricingController.isLoading.value) {
-          return const Center(
-            child: CustomLoader(UIColors.primaryColor),
-          );
+          return const Center(child: CircularProgressIndicator());
         }
-
         if (pricingController.pricesList.isEmpty) {
-          return const Center(
-            child: KText(
-              text: 'No pricing data available',
-              fontSize: 16,
-              color: Colors.grey,
-            ),
-          );
+          return const EmptyState(icon: Icons.sell_outlined, message: 'No pricing data available');
         }
-
-        return ListView.builder(
-          padding: const EdgeInsets.all(16),
+        return ListView.separated(
+          padding: const EdgeInsets.all(AppTokens.gap),
           itemCount: pricingController.pricesList.length,
-          itemBuilder: (context, index) {
-            final item = pricingController.pricesList[index];
-            return customPricing(
-              title: item.name,
-              price: item.price,
-              text: item.text,
-              image: item.image,
-            );
+          separatorBuilder: (_, __) => const SizedBox(height: 12),
+          itemBuilder: (context, i) {
+            final item = pricingController.pricesList[i];
+            return _plan(title: item.name, price: item.price, text: item.text, image: item.image);
           },
         );
       }),
     );
   }
 
-  Widget customPricing({
-    String? title,
-    String? price,
-    String? text,
-    String? image,
-  }) {
-    return Card(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      elevation: 3,
-      margin: const EdgeInsets.symmetric(vertical: 8),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (image != null && image.isNotEmpty)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: Image.network(
-                  '${MerchantNetwork.rootUrl}$image',
-                  height: 150,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
-                ),
+  Widget _plan({String? title, String? price, String? text, String? image}) {
+    return AppCard(
+      padding: EdgeInsets.zero,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (image != null && image.isNotEmpty)
+          ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(AppTokens.radius)),
+            child: Image.network(
+              '${MerchantNetwork.rootUrl}$image',
+              height: 150,
+              width: double.infinity,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+            ),
+          ),
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(
+                child: Text(title ?? '', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
               ),
-            const SizedBox(height: 12),
-
-           Row(
-             mainAxisAlignment: MainAxisAlignment.spaceBetween,
-             children: [
-             if (title != null)
-               KText(
-                 text: title,
-                 fontWeight: FontWeight.bold,
-                 fontSize: 18,
-               ),
-             if (price != null)
-               Padding(
-                 padding: const EdgeInsets.symmetric(vertical: 4),
-                 child: KText(
-                   text: '৳ $price',
-                   fontSize: 16,
-                   color: UIColors.primaryColor,
-                   fontWeight: FontWeight.w600,
-                 ),
-               ),
-           ],),
-            if (text != null)
+              if (price != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: AppTokens.primarySoft,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text('৳ $price',
+                      style: const TextStyle(
+                          color: AppTokens.primaryDark, fontWeight: FontWeight.w800, fontSize: 16)),
+                ),
+            ]),
+            if (text != null && text.isNotEmpty) ...[
+              const SizedBox(height: 8),
               HTMLView(htmlData: text),
-          ],
+            ],
+          ]),
         ),
-      ),
+      ]),
     );
   }
 }

@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import 'package:intl/intl.dart';
-import 'package:percelo_merchant/GlobalUtils/UI_Colors.dart';
-import 'package:percelo_merchant/Merchant/Utils/MerchantBottomBar.dart';
 
 import '../../../Network/MerchantNetwork.dart';
 import '../../Models/quick_tech_notification_model.dart';
+import '../../design/app_theme.dart';
+import '../../design/widgets.dart';
 
-
+/// Notifications. Tapping one opens that parcel's tracking page.
+/// The API has no parcel field, so the tracking code is read out of the
+/// notification text (title, then description).
 class NotificationScreen extends StatefulWidget {
   const NotificationScreen({super.key});
 
@@ -15,153 +18,129 @@ class NotificationScreen extends StatefulWidget {
 }
 
 class _NotificationScreenState extends State<NotificationScreen> {
-  late Future<QuickTechNotificationModel?> _notificationFuture;
+  late Future<QuickTechNotificationModel?> _future;
+
+  // Letters + digits (CN123.., SFR26..) or a long run of digits.
+  static final _code = RegExp(r'(?<![A-Za-z0-9])(?=[A-Za-z0-9]*\d)[A-Za-z0-9]{8,}(?![A-Za-z0-9])');
 
   @override
   void initState() {
     super.initState();
-    _notificationFuture = MerchantNetwork().getNotificationData();
+    _future = MerchantNetwork().getNotificationData();
   }
 
-  String formatDate(String dateString) {
-    try {
-      final date = DateTime.parse(dateString);
-      return DateFormat('dd MMM, yyyy • hh:mm a').format(date);
-    } catch (e) {
-      return dateString;
+  Future<void> _reload() async {
+    final f = MerchantNetwork().getNotificationData();
+    setState(() => _future = f);
+    await f;
+  }
+
+  String? _trackingCode(Notifications n) {
+    for (final text in [n.title, n.description]) {
+      final m = _code.firstMatch(text ?? '');
+      if (m != null) return m.group(0);
     }
+    return null;
+  }
+
+  String _when(String? s) {
+    final d = DateTime.tryParse(s ?? '');
+    return d == null ? (s ?? '') : DateFormat('dd MMM, yyyy • hh:mm a').format(d);
+  }
+
+  void _open(Notifications n) {
+    final code = _trackingCode(n);
+    if (code == null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('This notification is not linked to a parcel')));
+      return;
+    }
+    Get.toNamed('/merchant/parcel/details/$code');
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.grey[100],
-      bottomNavigationBar: MerchantBottomBar(),
+      backgroundColor: AppTokens.bg,
       appBar: AppBar(
-        leading: GestureDetector(
-            onTap: (){
-              Navigator.pop(context);
-            },
-            child: Icon(Icons.arrow_back,color: Colors.white,)),
-        title: const Text(
-          "Notifications",
-          style: TextStyle(fontWeight: FontWeight.bold,color: Colors.white),
-        ),
-        backgroundColor: UIColors.primaryColor,
-        elevation: 0,
-        centerTitle: true,
+        backgroundColor: AppTokens.primary,
+        foregroundColor: Colors.white,
+        title: const Text('Notifications', style: TextStyle(fontWeight: FontWeight.w700)),
       ),
       body: FutureBuilder<QuickTechNotificationModel?>(
-        future: _notificationFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(
-                child: CircularProgressIndicator(
-                    color: UIColors.primaryColor));
+        future: _future,
+        builder: (context, snap) {
+          if (snap.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
           }
-
-          if (snapshot.hasError) {
+          if (snap.hasError || snap.data == null) {
             return Center(
-              child: Text(
-                "Something went wrong!",
-                style: TextStyle(color: Colors.red[700], fontSize: 16),
-              ),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Text('Could not load notifications.'),
+                TextButton(onPressed: _reload, child: const Text('Retry')),
+              ]),
             );
           }
-
-          if (!snapshot.hasData || snapshot.data == null) {
-            return const Center(child: Text("No notifications found."));
+          final items = snap.data!.notifications ?? [];
+          if (items.isEmpty) {
+            return const EmptyState(icon: Icons.notifications_none, message: 'No notifications yet');
           }
-
-          final notifications = snapshot.data!.notifications ?? [];
-
-          if (notifications.isEmpty) {
-            return const Center(
-                child: Text("No notifications available right now."));
-          }
-
           return RefreshIndicator(
-            color: UIColors.primaryColor,
-            onRefresh: () async {
-              setState(() {
-                _notificationFuture = MerchantNetwork().getNotificationData();
-              });
-            },
-            child: ListView.builder(
-              padding: const EdgeInsets.all(12),
-              itemCount: notifications.length,
-              itemBuilder: (context, index) {
-                final n = notifications[index];
-                final isUnread = (n.isRead ?? 0) == 0;
-
-                return AnimatedContainer(
-                  duration: const Duration(milliseconds: 300),
-                  margin: const EdgeInsets.only(bottom: 10),
-                  decoration: BoxDecoration(
-                    color: isUnread ? Colors.white : Colors.grey[200],
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.05),
-                        blurRadius: 6,
-                        offset: const Offset(0, 3),
-                      ),
-                    ],
-                  ),
-                  child: ListTile(
-                    contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                    leading: CircleAvatar(
-                      radius: 24,
-                      backgroundColor: UIColors.primaryColor.withValues(alpha: 0.15),
-                      child: Icon(
-                        Icons.notifications_active,
-                        color: UIColors.primaryColor,
-                      ),
-                    ),
-                    title: Text(
-                      n.title ?? "No title",
-                      style: TextStyle(
-                        fontWeight:
-                        isUnread ? FontWeight.bold : FontWeight.normal,
-                        fontSize: 16,
-                      ),
-                    ),
-                    subtitle: Padding(
-                      padding: const EdgeInsets.only(top: 4.0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            n.description ?? "",
-                            style: const TextStyle(fontSize: 14),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            formatDate(n.createdAt ?? ""),
-                            style: TextStyle(
-                                color: Colors.grey[600], fontSize: 12),
-                          ),
-                        ],
-                      ),
-                    ),
-                    trailing: isUnread
-                        ? Container(
-                      width: 10,
-                      height: 10,
-                      decoration: BoxDecoration(
-                        color: Colors.redAccent,
-                        shape: BoxShape.circle,
-                      ),
-                    )
-                        : null,
-                  ),
-                );
-              },
+            onRefresh: _reload,
+            child: ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(AppTokens.gap),
+              itemCount: items.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 10),
+              itemBuilder: (_, i) => _tile(items[i]),
             ),
           );
         },
       ),
+    );
+  }
+
+  Widget _tile(Notifications n) {
+    final unread = (n.isRead ?? '0') == '0';
+    final linked = _trackingCode(n) != null;
+    return AppCard(
+      onTap: () => _open(n),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        CircleAvatar(
+          radius: 22,
+          backgroundColor: unread ? AppTokens.primarySoft : AppTokens.bg,
+          child: Icon(Icons.local_shipping_outlined,
+              color: unread ? AppTokens.primary : AppTokens.textMuted),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(n.title ?? 'Notification',
+                style: TextStyle(fontSize: 15, fontWeight: unread ? FontWeight.w700 : FontWeight.w500)),
+            if ((n.description ?? '').isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(n.description!, style: const TextStyle(fontSize: 14, color: AppTokens.text)),
+            ],
+            const SizedBox(height: 6),
+            Row(children: [
+              Expanded(
+                child: Text(_when(n.createdAt),
+                    style: const TextStyle(fontSize: 12, color: AppTokens.textMuted)),
+              ),
+              if (linked)
+                const Text('Track', style: TextStyle(color: AppTokens.primary, fontWeight: FontWeight.w600)),
+              if (linked) const Icon(Icons.chevron_right, size: 18, color: AppTokens.primary),
+            ]),
+          ]),
+        ),
+        if (unread)
+          Container(
+            margin: const EdgeInsets.only(left: 8, top: 6),
+            width: 10,
+            height: 10,
+            decoration: const BoxDecoration(color: AppTokens.danger, shape: BoxShape.circle),
+          ),
+      ]),
     );
   }
 }

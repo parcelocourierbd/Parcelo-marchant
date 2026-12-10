@@ -5,13 +5,13 @@ Description: QuickTech IT maintain standard quality for Website and Creative Des
 */
 
 import 'package:flutter/material.dart';
+import '../../design/app_theme.dart';
 import 'package:get/get.dart';
 
 import '../../GlobalUtils/Decoration.dart';
 import '../../Models/NearestZoneModel.dart';
 import '../../Network/MerchantNetwork.dart';
 import '../../GlobalUtils/UI_Colors.dart';
-import '../../Merchant/Utils/MerchantBottomBar.dart';
 import '../../responsive_flutter.dart';
 
 
@@ -85,11 +85,8 @@ class QuickTechIT_PickupRequestState
     return Scaffold(
       extendBody: true,
       appBar: AppBar(
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(bottom: Radius.circular(20)),
-        ),
         elevation: 0,
-        backgroundColor: UIColors.primaryColor,
+        backgroundColor: AppTokens.primary,
         iconTheme: const IconThemeData(color: Colors.white),
         automaticallyImplyLeading: true,
         title: const Text(
@@ -97,8 +94,7 @@ class QuickTechIT_PickupRequestState
           style: TextStyle(color: Colors.white),
         ),
       ),
-      backgroundColor: UIColors.pageBackground,
-      bottomNavigationBar:  MerchantBottomBar(),
+      backgroundColor: AppTokens.bg,
       body: SingleChildScrollView(
         physics: const BouncingScrollPhysics(),
         padding: const EdgeInsets.all(20),

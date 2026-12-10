@@ -7,12 +7,12 @@ Description: QuickTech IT maintain standard quality for Website and Creative Des
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
-import '../../GlobalUtils/UI_Colors.dart';
 import '../../Models/DeliverymanModel.dart';
 import '../../Models/PickupModel.dart';
 import '../../Network/MerchantNetwork.dart';
 import '../../responsive_flutter.dart';
-import '../Utils/MerchantBottomBar.dart';
+import '../../design/app_theme.dart';
+import '../../design/widgets.dart';
 
 // ignore: camel_case_types
 class QuickTechIT_Pickups extends StatefulWidget {
@@ -65,96 +65,90 @@ class QuickTechIT_PickupsState extends State<QuickTechIT_Pickups> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      extendBody: true,
+      backgroundColor: AppTokens.bg,
       appBar: AppBar(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(bottom: Radius.circular(20)),
-        ),
-        elevation: 0,
-        backgroundColor: UIColors.primaryColor,
-        iconTheme: IconThemeData(color: Colors.black),
-        automaticallyImplyLeading: false,
-        title: Text("Pickup", style: TextStyle(color: Colors.black)),
+        backgroundColor: AppTokens.primary,
+        foregroundColor: Colors.white,
+        title: const Text('Pickups', style: TextStyle(fontWeight: FontWeight.w700)),
       ),
-      backgroundColor: UIColors.pageBackground,
-      bottomNavigationBar: MerchantBottomBar(),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => Get.toNamed('/merchant/pickup/request/1'),
+        icon: const Icon(Icons.add),
+        label: const Text('Request pickup'),
+      ),
       body: NotificationListener<ScrollNotification>(
         onNotification: (scrollInfo) {
-          if (scrollInfo.metrics.pixels >= scrollInfo.metrics.maxScrollExtent) {
+          if (scrollInfo.metrics.pixels >= scrollInfo.metrics.maxScrollExtent - 200) {
             getData();
           }
-          return true;
+          return false;
         },
         child: pickups.isEmpty && isLoading
-            ? Center(child: CircularProgressIndicator())
+            ? const Center(child: CircularProgressIndicator())
             : pickups.isEmpty
-            ? Center(child: Text("There is no pickup"))
-            : RefreshIndicator(
-          onRefresh: () async {
-            setState(() {
-              pickups.clear();
-              deliverymens.clear();
-              startFrom = 0;
-              isData = true;
-            });
-            await getData();
-          },
-          child: SingleChildScrollView(
-            padding: EdgeInsets.all(10),
-            physics: AlwaysScrollableScrollPhysics(),
-            child: Column(
-              children: [
-                ListView.builder(
-                  shrinkWrap: true,
-                  physics: NeverScrollableScrollPhysics(),
-                  itemCount: pickups.length,
-                  itemBuilder: (context, index) => pickupItem(index),
-                ),
-                if (isLoading)
-                  Center(child: CircularProgressIndicator()),
-              ],
-            ),
-          ),
-        ),
+                ? const EmptyState(icon: Icons.local_shipping_outlined, message: 'There is no pickup')
+                : RefreshIndicator(
+                    onRefresh: () async {
+                      setState(() {
+                        pickups.clear();
+                        deliverymens.clear();
+                        startFrom = 0;
+                        isData = true;
+                      });
+                      await getData();
+                    },
+                    child: ListView.separated(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(AppTokens.gap, AppTokens.gap, AppTokens.gap, 90),
+                      itemCount: pickups.length + (isLoading ? 1 : 0),
+                      separatorBuilder: (_, __) => const SizedBox(height: 10),
+                      itemBuilder: (context, i) => i >= pickups.length
+                          ? const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator()))
+                          : pickupItem(i),
+                    ),
+                  ),
       ),
     );
   }
 
+  ChipTone _tone(String? s) {
+    switch (s) {
+      case '2':
+        return ChipTone.success;
+      case '3':
+        return ChipTone.danger;
+      case '1':
+        return ChipTone.warning;
+      default:
+        return ChipTone.neutral;
+    }
+  }
+
   Widget pickupItem(int index) {
-
-    DeliverymanModel? deliveryman = deliverymens
-        .firstWhereOrNull((d) => d.id == pickups[index].deliveryman);
-
-    return InkWell(
+    final deliveryman = deliverymens.firstWhereOrNull((d) => d.id == pickups[index].deliveryman);
+    final p = pickups[index];
+    return AppCard(
       onTap: () => showPickupDetails(index, deliveryman),
-      child: Container(
-        margin: EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(10),
-          boxShadow: [BoxShadow(color: Colors.grey.withValues(alpha: 0.5), blurRadius: 4, offset: Offset(4, 4))],
-        ),
-        padding: EdgeInsets.all(10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              deliveryman?.name ?? "Not Assign",
-              style: TextStyle(fontSize: 17),
-            ),
-            SizedBox(height: 2),
-            Text(
-              pickups[index].pickupAddress!,
-              style: TextStyle(fontSize: 17),
-            ),
-            SizedBox(height: 2),
-            Text(
-              getPickupStatusText(pickups[index].status!),
-              style: TextStyle(fontSize: 16, color: UIColors.primaryColor),
-            ),
-          ],
-        ),
-      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          StatusChip(getPickupStatusText(p.status ?? ''), tone: _tone(p.status)),
+          const Spacer(),
+          const Icon(Icons.chevron_right, color: AppTokens.textMuted),
+        ]),
+        const SizedBox(height: 10),
+        Row(children: [
+          const Icon(Icons.two_wheeler, size: 18, color: AppTokens.textMuted),
+          const SizedBox(width: 8),
+          Text(deliveryman?.name ?? 'Rider not assigned yet',
+              style: const TextStyle(fontWeight: FontWeight.w600)),
+        ]),
+        const SizedBox(height: 6),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Icon(Icons.location_on_outlined, size: 18, color: AppTokens.textMuted),
+          const SizedBox(width: 8),
+          Expanded(child: Text(p.pickupAddress ?? '-')),
+        ]),
+      ]),
     );
   }
 
