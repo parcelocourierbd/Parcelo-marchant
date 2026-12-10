@@ -16,6 +16,20 @@ class I18n {
   }
 
   static const _bn = <String, String>{
+    'Manage': 'ম্যানেজ',
+    'Quick Links': 'কুইক লিংক',
+    'Help Centers': 'সহায়তা কেন্দ্র',
+    'Facebook Group': 'ফেসবুক গ্রুপ',
+    'Create Store': 'স্টোর তৈরি',
+    'Pricing Plan': 'প্রাইসিং প্ল্যান',
+    'Operators': 'অপারেটর',
+    'Coverage Area': 'কভারেজ এরিয়া',
+    'Report Issue': 'সমস্যা জানান',
+    'Payment Info': 'পেমেন্ট তথ্য',
+    'Promo': 'প্রোমো',
+    'Packaging Poly': 'প্যাকেজিং পলি',
+    "Developer's API": 'ডেভেলপার এপিআই',
+    'Log Out': 'লগ আউট',
     'Dashboard': 'ড্যাশবোর্ড',
     'Deliveries': 'ডেলিভারি',
     'Invoices': 'ইনভয়েস',

@@ -1,4 +1,5 @@
 
+import 'Merchant/More/more_screens.dart';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:percelo_merchant/core/secure_store.dart';
@@ -163,6 +164,10 @@ void main() async {
         name: '/merchant/profile',
         page: () => const ProfileScreen(),
       ),
+      GetPage(name: '/merchant/operators', page: () => const OperatorsScreen()),
+      GetPage(name: '/merchant/promo', page: () => const PromoScreen()),
+      GetPage(name: '/merchant/packaging', page: () => const PackagingPolyScreen()),
+      GetPage(name: '/merchant/developer-api', page: () => const DeveloperApiScreen()),
       GetPage(
         name: '/merchant/support',
         page: () => QuickTechIT_Support(),

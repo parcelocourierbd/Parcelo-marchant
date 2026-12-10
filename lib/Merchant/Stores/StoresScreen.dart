@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import '../../design/app_theme.dart';
 import '../../design/widgets.dart';
 import '../../core/i18n.dart';
@@ -20,6 +21,9 @@ class _StoresScreenState extends State<StoresScreen> {
   void initState() {
     super.initState();
     _load();
+    if (Get.arguments == 'new') {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _edit());
+    }
   }
 
   Future<void> _load() async {
