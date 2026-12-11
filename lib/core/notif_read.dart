@@ -19,10 +19,15 @@ class NotifRead {
 
   static String get _key => 'readNotifs_${_box.read('storageUser')}';
 
+  static Set<int>? _mem; // kept in memory: the list can be long
+  static String? _memKey;
+
   static Set<int> _ids() {
-    final raw = _box.read(_key);
-    if (raw is List) return raw.map((e) => int.tryParse('$e')).whereType<int>().toSet();
-    return <int>{};
+    final k = _key;
+    if (_mem != null && _memKey == k) return _mem!;
+    final raw = _box.read(k);
+    _memKey = k;
+    return _mem = raw is List ? raw.map((e) => int.tryParse('$e')).whereType<int>().toSet() : <int>{};
   }
 
   static bool isUnread(Notifications n) {

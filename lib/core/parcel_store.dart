@@ -74,40 +74,59 @@ class ParcelStore extends ChangeNotifier {
   DateTime? cachedAt;
   DateTime? _lastSave;
 
-  String get _cacheKey => 'parcelCache_$_owner';
+  // The saved copy lives in its OWN small storage file and holds only the
+  // newest parcels. (Keeping thousands of parcels in the shared settings file
+  // made every small settings write slow and the app stopped responding.)
+  static const _cacheKeep = 150;
+  static Future<GetStorage>? _cacheBox;
 
-  /// Saves the list on the phone, so the app still shows data without internet.
-  void _saveCache({bool force = false}) {
-    final now = DateTime.now();
-    if (!force && _lastSave != null && now.difference(_lastSave!) < const Duration(minutes: 3)) return;
-    _lastSave = now;
+  String get _cacheKey => 'p_$_owner';
+
+  Future<GetStorage> _box() => _cacheBox ??= GetStorage.init('parcelCache').then((_) => GetStorage('parcelCache'));
+
+  /// Removes the big copy an earlier build kept in the shared settings file.
+  void _dropLegacyCache() {
     try {
       final box = GetStorage();
-      box.write(_cacheKey, jsonEncode(items.map((e) => e.toJson()).toList()));
-      box.write('${_cacheKey}_at', now.toIso8601String());
+      for (final k in box.getKeys<Iterable<dynamic>>().toList()) {
+        if (k.toString().startsWith('parcelCache_')) box.remove(k.toString());
+      }
+    } catch (_) {}
+  }
+
+  /// Saves the newest parcels on the phone, so the app shows something
+  /// without internet.
+  Future<void> _saveCache({bool force = false}) async {
+    final now = DateTime.now();
+    if (!force && _lastSave != null && now.difference(_lastSave!) < const Duration(minutes: 5)) return;
+    _lastSave = now;
+    try {
+      final box = await _box();
+      final list = [for (final p in items.take(_cacheKeep)) p.toJson()];
+      await box.write(_cacheKey, jsonEncode({'at': now.toIso8601String(), 'items': list}));
     } catch (e) {
       debugPrint('parcel cache save failed: $e');
     }
   }
 
-  void _restoreCache() {
-    if (items.isNotEmpty) return;
+  Future<void> _restoreCache() async {
+    if (items.isNotEmpty || _owner == null) return;
     try {
-      final box = GetStorage();
+      _dropLegacyCache();
+      final box = await _box();
       final raw = box.read(_cacheKey);
-      if (raw is! String) return;
-      final list = jsonDecode(raw) as List;
+      if (raw is! String || items.isNotEmpty) return;
+      final m = jsonDecode(raw) as Map;
+      final list = m['items'] as List;
       items.addAll(list.map((e) => Parcels.fromJson(Map<String, dynamic>.from(e as Map))));
-      cachedAt = DateTime.tryParse('${box.read('${_cacheKey}_at')}');
+      cachedAt = DateTime.tryParse('${m['at']}');
       fromCache = items.isNotEmpty;
       _notify();
     } catch (e) {
       debugPrint('parcel cache restore failed: $e');
-      items.clear();
     }
   }
 
-  /// Notify after the current build/frame work, never in the middle of it.
   void _notify() => scheduleMicrotask(notifyListeners);
 
   static String _key(Parcels p) => '${p.id ?? p.trackingCode}';
@@ -127,8 +146,8 @@ class ParcelStore extends ChangeNotifier {
 
   void clear() {
     if (_owner != null) {
-      GetStorage().remove(_cacheKey);
-      GetStorage().remove('${_cacheKey}_at');
+      final key = _cacheKey;
+      _box().then((b) => b.remove(key)).catchError((_) {});
     }
     fromCache = false;
     items.clear();
@@ -199,7 +218,7 @@ class ParcelStore extends ChangeNotifier {
 
   Future<void> loadAll({bool force = false, bool silent = false}) {
     _checkOwner();
-    _restoreCache();
+    _restoreCache(); // async, fills the list only if it is still empty
     if (_run != null) return _run!;
     if (!force && updated != null && DateTime.now().difference(updated!) < const Duration(minutes: 2)) {
       return Future.value();
