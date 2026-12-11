@@ -1,3 +1,4 @@
+import '../../core/widget_sync.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -112,6 +113,8 @@ class _DashboardTabState extends State<DashboardTab> {
       if (!mounted) return;
       setState(() {
         _due = num.tryParse(b.merchantdue ?? '') ?? b.totalamount;
+        GetStorage().write('widgetDue', _due);
+        WidgetSync.update();
         _paidAll = num.tryParse(b.merchantPaid ?? '');
       });
     } catch (_) {}

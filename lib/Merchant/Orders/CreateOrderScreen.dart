@@ -1,3 +1,5 @@
+import '../Deliveries/delivery_status.dart';
+import '../../core/order_templates.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:dropdown_search/dropdown_search.dart';
@@ -493,6 +495,145 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
     return parts.join(' | ');
   }
 
+  // ---- customer history (from your own parcels) ---------------------------
+  Widget _historyBanner() {
+    final c = _news.customerInfoData.value; // read first so Obx always listens
+    final n = _norm(_phone.text);
+    if (_phone.text.trim().length != 11 || n.isEmpty) return const SizedBox.shrink();
+    var total = 0, ok = 0, bad = 0;
+    for (final p in ParcelStore.instance.items) {
+      if (_norm(p.recipientPhone) != n) continue;
+      total++;
+      final g = DeliveryStatus.groupOf(StatusNames.title(p.status));
+      if (g == DeliveryGroup.completed) ok++;
+      if (g == DeliveryGroup.returned || g == DeliveryGroup.cancelled) bad++;
+    }
+    final netRet = int.tryParse('${c.returned}') ?? 0;
+    final risky = bad >= 2 || (total >= 2 && bad / total >= 0.5) || netRet >= 3;
+    if (total == 0 && !risky) return const SizedBox.shrink();
+    final color = risky ? AppTokens.danger : AppTokens.textMuted;
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: risky ? AppTokens.dangerSoft : AppTokens.bg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: risky ? AppTokens.danger : AppTokens.border),
+      ),
+      child: Row(children: [
+        Icon(risky ? Icons.warning_amber_rounded : Icons.history, color: color, size: 20),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            risky
+                ? 'Risky customer. Your history: $total parcels, $ok delivered, $bad returned/cancelled.'
+                    '${netRet >= 3 ? ' Returned $netRet times across Parcelo.' : ''} Consider confirming by phone first.'
+                : 'Your history with this number: $total parcels, $ok delivered, $bad returned/cancelled.',
+            style: TextStyle(color: risky ? AppTokens.danger : AppTokens.text, fontSize: 13, fontWeight: FontWeight.w600),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  // ---- templates ----------------------------------------------------------
+  void _applyTemplate(OrderTemplate t) {
+    final f = t.fields;
+    setState(() {
+      _name.text = f['name'] ?? '';
+      _phone.text = f['phone'] ?? '';
+      _address.text = f['address'] ?? '';
+      _cod.text = f['cod'] ?? '';
+      if ((f['weight'] ?? '').isNotEmpty) _weight.text = f['weight']!;
+      _itemDesc.text = f['items'] ?? '';
+      _note.text = f['note'] ?? '';
+    });
+    if (_phone.text.length == 11) _news.getCustomerData(number: _phone.text);
+  }
+
+  Future<void> _templates() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (c) => StatefulBuilder(builder: (c, setSheet) {
+        final list = OrderTemplates.all();
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * 0.75),
+            child: ListView(shrinkWrap: true, children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 0, 16, 4),
+                child: Text('Order templates', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+              ),
+              ListTile(
+                leading: const Icon(Icons.add_circle_outline, color: AppTokens.primary),
+                title: const Text('Save this order as a template'),
+                onTap: () async {
+                  final name = await _askName();
+                  if (name == null || name.trim().isEmpty) return;
+                  OrderTemplates.save(OrderTemplate(name.trim(), {
+                    'name': _name.text.trim(),
+                    'phone': _phone.text.trim(),
+                    'address': _address.text.trim(),
+                    'cod': _cod.text.trim(),
+                    'weight': _weight.text.trim(),
+                    'items': _itemDesc.text.trim(),
+                    'note': _note.text.trim(),
+                  }));
+                  setSheet(() {});
+                },
+              ),
+              if (list.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(20),
+                  child: Text('No templates yet. Fill the form, then save it here for next time.',
+                      style: TextStyle(color: AppTokens.textMuted)),
+                ),
+              for (final t in list)
+                ListTile(
+                  leading: const Icon(Icons.bookmark_outline),
+                  title: Text(t.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(
+                      [t.fields['name'], t.fields['phone'], if ((t.fields['cod'] ?? '').isNotEmpty) '৳${t.fields['cod']}']
+                          .where((e) => (e ?? '').isNotEmpty)
+                          .join('  •  '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.delete_outline, color: AppTokens.danger),
+                    onPressed: () {
+                      OrderTemplates.remove(t.name);
+                      setSheet(() {});
+                    },
+                  ),
+                  onTap: () {
+                    Navigator.pop(c);
+                    _applyTemplate(t);
+                  },
+                ),
+            ]),
+          ),
+        );
+      }),
+    );
+  }
+
+  Future<String?> _askName() {
+    final ctl = TextEditingController();
+    return showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Template name'),
+        content: TextField(controller: ctl, autofocus: true, decoration: const InputDecoration(hintText: 'e.g. Rahim - Mirpur')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(c, ctl.text), child: const Text('Save')),
+        ],
+      ),
+    );
+  }
+
   Future<void> _quickFill() async {
     final ctl = TextEditingController();
     final text = await showDialog<String>(
@@ -549,11 +690,23 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                     child: ListView(
                       padding: const EdgeInsets.all(AppTokens.gap),
                       children: [
-                        OutlinedButton.icon(
-                          onPressed: _quickFill,
-                          icon: const Icon(Icons.auto_fix_high),
-                          label: const Text('Quick fill from message'),
-                        ),
+                        Row(children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: _quickFill,
+                              icon: const Icon(Icons.auto_fix_high),
+                              label: const Text('Quick fill'),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: _templates,
+                              icon: const Icon(Icons.bookmarks_outlined),
+                              label: const Text('Templates'),
+                            ),
+                          ),
+                        ]),
                         const SizedBox(height: 12),
                         _section(I18n.tr('Delivery details'), [
                           _label('Delivery service'),
@@ -592,6 +745,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                               return null;
                             },
                             onChanged: (v) {
+                              setState(() {}); // refresh the history banner
                               if (v.trim().length == 11) {
                                 _news.getCustomerData(number: v);
                               } else {
@@ -611,6 +765,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
                               ]),
                             );
                           }),
+                          Obx(() => _historyBanner()),
                           const SizedBox(height: 12),
                           _label('Name'),
                           TextFormField(

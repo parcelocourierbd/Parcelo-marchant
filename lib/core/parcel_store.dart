@@ -1,3 +1,4 @@
+import 'widget_sync.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -180,7 +181,10 @@ class ParcelStore extends ChangeNotifier {
     }
   }
 
-  void _notify() => scheduleMicrotask(notifyListeners);
+  void _notify() => scheduleMicrotask(() {
+        notifyListeners();
+        WidgetSync.update();
+      });
 
   static String _key(Parcels p) => '${p.id ?? p.trackingCode}';
 

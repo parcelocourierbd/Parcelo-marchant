@@ -17,6 +17,8 @@ class I18n {
 
   static const _bn = <String, String>{
     'Manage': 'ম্যানেজ',
+    'Reports': 'রিপোর্ট',
+    'Payment calendar': 'পেমেন্ট ক্যালেন্ডার',
     'Quick Links': 'কুইক লিংক',
     'Help Centers': 'সহায়তা কেন্দ্র',
     'Facebook Group': 'ফেসবুক গ্রুপ',

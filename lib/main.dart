@@ -1,4 +1,6 @@
 
+import 'Merchant/Reports/PaymentCalendarScreen.dart';
+import 'Merchant/Reports/ReportsScreen.dart';
 import 'core/app_lock.dart';
 import 'Merchant/More/more_screens.dart';
 import 'dart:io';
@@ -171,8 +173,8 @@ void main() async {
         page: () => const ProfileScreen(),
       ),
       GetPage(name: '/merchant/operators', page: () => const OperatorsScreen()),
-      GetPage(name: '/merchant/promo', page: () => const PromoScreen()),
-      GetPage(name: '/merchant/packaging', page: () => const PackagingPolyScreen()),
+      GetPage(name: '/merchant/reports', page: () => const ReportsScreen()),
+      GetPage(name: '/merchant/payment-calendar', page: () => const PaymentCalendarScreen()),
       GetPage(name: '/merchant/developer-api', page: () => const DeveloperApiScreen()),
       GetPage(
         name: '/merchant/support',
