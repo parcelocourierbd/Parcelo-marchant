@@ -629,58 +629,104 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen> {
     ]);
   }
 
+  Widget _chipInfo(IconData icon, String label, String value) => Expanded(
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: AppTokens.bg, borderRadius: BorderRadius.circular(14)),
+          child: Row(children: [
+            Icon(icon, size: 20, color: AppTokens.primary),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(label, style: const TextStyle(color: AppTokens.textMuted, fontSize: 11.5)),
+                Text(value.isEmpty ? '-' : value,
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+              ]),
+            ),
+          ]),
+        ),
+      );
+
   Widget _recipient(Parcel p) {
     final g = DeliveryStatus.groupOf(_statusTitle(p));
-    final canEdit = g == DeliveryGroup.active ||
-        g == DeliveryGroup.risky ||
-        g == DeliveryGroup.noEntry;
-    return AppCard(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          const Expanded(
-              child: Text('Recipient info',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700))),
-          if (canEdit)
-            TextButton.icon(
-              onPressed: () => Get.toNamed('/merchant/parcel/edit/$_code')
-                  ?.then((_) => _load()),
-              icon: const Icon(Icons.edit_outlined, size: 18),
-              label: const Text('Edit'),
+    final canEdit = g == DeliveryGroup.active || g == DeliveryGroup.risky || g == DeliveryGroup.noEntry;
+    // District and thana names come from the parcel list (the tracking call has only their ids).
+    final listed = ParcelStore.instance.items.firstWhereOrNull((e) => e.trackingCode == (p.trackingCode ?? _code));
+    final district = (listed?.district?.name ?? '').trim();
+    final thana = (listed?.area?.name ?? '').trim();
+    final name = (p.recipientName ?? '').trim();
+    final phone = _phone(p.recipientPhone);
+    return Container(
+      decoration: BoxDecoration(
+        color: AppTokens.surface,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: AppTokens.border),
+      ),
+      child: Column(children: [
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+          decoration: const BoxDecoration(
+            color: AppTokens.primarySoft,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+          ),
+          child: Row(children: [
+            CircleAvatar(
+              radius: 22,
+              backgroundColor: AppTokens.primary,
+              child: Text(name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+                  style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
             ),
-        ]),
-        const SizedBox(height: 8),
-        Row(children: [
-          const Icon(Icons.person_outline, color: AppTokens.textMuted),
-          const SizedBox(width: 12),
-          Expanded(
-              child: Text(p.recipientName ?? '-',
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
-        ]),
-        const SizedBox(height: 12),
-        _phoneRow(_phone(p.recipientPhone)),
-        if ((p.secondaryPhone ?? '').trim().isNotEmpty) ...[
-          const SizedBox(height: 10),
-          _phoneRow(_phone(p.secondaryPhone)),
-        ],
-        const SizedBox(height: 12),
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Icon(Icons.location_on_outlined, color: AppTokens.textMuted),
-          const SizedBox(width: 12),
-          Expanded(
-              child: Text(p.recipientAddress ?? '-',
-                  style: const TextStyle(fontSize: 15))),
-        ]),
-        if ((p.reciveZone ?? '').trim().isNotEmpty) ...[
-          const SizedBox(height: 10),
-          Row(children: [
-            const Icon(Icons.map_outlined, color: AppTokens.textMuted),
             const SizedBox(width: 12),
-            Text('Zone: ', style: const TextStyle(fontSize: 15)),
             Expanded(
-                child: Text(p.reciveZone!,
-                    style: const TextStyle(color: AppTokens.textMuted, fontSize: 15))),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('Recipient', style: TextStyle(color: AppTokens.textMuted, fontSize: 12)),
+                Text(name.isEmpty ? '-' : name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+              ]),
+            ),
+            if (canEdit)
+              FilledButton.icon(
+                onPressed: () => Get.toNamed('/merchant/parcel/edit/$_code')?.then((_) => _load()),
+                icon: const Icon(Icons.edit_outlined, size: 16),
+                label: const Text('Edit'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppTokens.primary,
+                  minimumSize: const Size(0, 38),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                ),
+              ),
           ]),
-        ],
+        ),
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            _phoneRow(phone),
+            if ((p.secondaryPhone ?? '').trim().isNotEmpty) ...[
+              const SizedBox(height: 10),
+              _phoneRow(_phone(p.secondaryPhone)),
+            ],
+            const SizedBox(height: 14),
+            Row(children: [
+              _chipInfo(Icons.location_city_outlined, 'District', district),
+              const SizedBox(width: 10),
+              _chipInfo(Icons.pin_drop_outlined, 'Thana / area', thana),
+            ]),
+            const SizedBox(height: 14),
+            const Text('Address', style: TextStyle(color: AppTokens.textMuted, fontSize: 12)),
+            const SizedBox(height: 4),
+            Text((p.recipientAddress ?? '-').trim(), style: const TextStyle(fontSize: 15, height: 1.45)),
+            if ((p.reciveZone ?? '').trim().isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Row(children: [
+                const Icon(Icons.map_outlined, size: 18, color: AppTokens.textMuted),
+                const SizedBox(width: 8),
+                Text('Zone: ${p.reciveZone}', style: const TextStyle(color: AppTokens.textMuted)),
+              ]),
+            ],
+          ]),
+        ),
       ]),
     );
   }
