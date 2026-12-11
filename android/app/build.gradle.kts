@@ -27,7 +27,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.parcelobd.merchantnew"
+        applicationId = "com.percelo_merchant.quicktech"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
