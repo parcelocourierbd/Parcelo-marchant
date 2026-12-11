@@ -1,3 +1,4 @@
+import '../../core/parcel_store.dart';
 import 'package:share_plus/share_plus.dart';
 import 'dart:async';
 
@@ -339,6 +340,15 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen> {
           Text('COD: ${_money(p.cod)}',
               style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
         ]),
+        Builder(builder: (_) {
+          final was = ParcelStore.instance.codBeforeCancel(p.trackingCode, p.cod);
+          if (was <= 0) return const SizedBox.shrink();
+          return Align(
+            alignment: Alignment.centerRight,
+            child: Text('Amount before cancel: ${_money(was)}',
+                style: const TextStyle(color: AppTokens.danger, fontWeight: FontWeight.w600)),
+          );
+        }),
         const SizedBox(height: 14),
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           _kv('Booking date', _fmt(p.createdAt)),

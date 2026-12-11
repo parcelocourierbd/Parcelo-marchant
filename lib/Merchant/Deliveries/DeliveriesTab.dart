@@ -395,8 +395,15 @@ class _DeliveriesTabState extends State<DeliveriesTab> {
               ),
             ]),
           ),
-          Text('COD ৳${p.cod ?? 0}',
-              style: const TextStyle(fontWeight: FontWeight.w800)),
+          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text('COD ৳${p.cod ?? 0}', style: const TextStyle(fontWeight: FontWeight.w800)),
+            Builder(builder: (_) {
+              final was = _store.codBeforeCancel(p.trackingCode, p.cod);
+              if (was <= 0) return const SizedBox.shrink();
+              return Text('Was ৳${NumberFormat.decimalPattern().format(was)}',
+                  style: const TextStyle(color: AppTokens.danger, fontSize: 12.5, fontWeight: FontWeight.w600));
+            }),
+          ]),
         ]),
       ]),
     );

@@ -619,10 +619,17 @@ class _DashboardTabState extends State<DashboardTab> {
     }
     final titles = byTitle.keys.toList()..sort((a, b) => order[a]!.compareTo(order[b]!));
     num codOf(List<Parcels> l) => l.fold<num>(0, (s, p) => s + (num.tryParse(p.cod ?? '') ?? 0));
+    // Cancelled parcels have COD 0 on the server; show what they were worth.
+    num amountOf(String title, List<Parcels> l) => l.fold<num>(0, (s, p) {
+          final cod = num.tryParse(p.cod ?? '') ?? 0;
+          return s + (cod > 0 ? cod : _store.codBeforeCancel(p.trackingCode, p.cod));
+        });
     final parts = <_Slice>[
       for (var i = 0; i < titles.length; i++)
         _Slice(titles[i], byTitle[titles[i]]!.length, _colorFor(titles[i], i),
-            amount: codOf(byTitle[titles[i]]!)),
+            amount: titles[i].toLowerCase().contains('cancel')
+                ? amountOf(titles[i], byTitle[titles[i]]!)
+                : codOf(byTitle[titles[i]]!)),
     ];
     final total = rows.length;
     final totalAmt = codOf(rows);

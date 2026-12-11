@@ -82,6 +82,59 @@ class ParcelStore extends ChangeNotifier {
 
   String get _cacheKey => 'p_$_owner';
 
+  // ---- COD before cancel --------------------------------------------------
+  // The server sets COD to 0 when a parcel is cancelled and keeps no copy.
+  // So the app remembers the last COD > 0 it saw for every parcel (tracking
+  // code -> amount, a few KB, in the same small storage file) and shows it as
+  // "was ৳X" once the parcel is cancelled.
+  final Map<String, num> _codSeen = {};
+  String? _codOwner;
+  Timer? _codTimer;
+
+  String get _codKey => 'cod_$_owner';
+
+  Future<void> _loadCodMemory() async {
+    if (_codOwner == _owner || _owner == null) return;
+    _codOwner = _owner;
+    _codSeen.clear();
+    try {
+      final raw = (await _box()).read(_codKey);
+      if (raw is String) {
+        (jsonDecode(raw) as Map).forEach((k, v) {
+          final n = num.tryParse('$v');
+          if (n != null) _codSeen['$k'] = n;
+        });
+      }
+    } catch (_) {}
+  }
+
+  void _observeCod(Iterable<Parcels> list) {
+    var dirty = false;
+    for (final p in list) {
+      final code = p.trackingCode;
+      final cod = num.tryParse(p.cod ?? '') ?? 0;
+      if (code == null || cod <= 0) continue;
+      if (_codSeen[code] != cod) {
+        _codSeen[code] = cod;
+        dirty = true;
+      }
+    }
+    if (!dirty) return;
+    _codTimer?.cancel();
+    _codTimer = Timer(const Duration(seconds: 3), () async {
+      try {
+        await (await _box()).write(_codKey, jsonEncode(_codSeen));
+      } catch (_) {}
+    });
+  }
+
+  /// COD the parcel had before it was cancelled (0 if never seen).
+  /// Only meaningful when the parcel's current COD is 0.
+  num codBeforeCancel(String? trackingCode, String? currentCod) {
+    if ((num.tryParse(currentCod ?? '') ?? 0) > 0) return 0;
+    return _codSeen[trackingCode ?? ''] ?? 0;
+  }
+
   Future<GetStorage> _box() => _cacheBox ??= GetStorage.init('parcelCache').then((_) => GetStorage('parcelCache'));
 
   /// Removes the big copy an earlier build kept in the shared settings file.
@@ -149,6 +202,8 @@ class ParcelStore extends ChangeNotifier {
       final key = _cacheKey;
       _box().then((b) => b.remove(key)).catchError((_) {});
     }
+    _codSeen.clear();
+    _codOwner = null;
     fromCache = false;
     items.clear();
     updated = null;
@@ -205,6 +260,7 @@ class ParcelStore extends ChangeNotifier {
         items.insertAll(0, fresh);
         changed = true;
       }
+      _observeCod(items);
       if (changed) {
         updated = DateTime.now();
         fromCache = false;
@@ -218,6 +274,7 @@ class ParcelStore extends ChangeNotifier {
 
   Future<void> loadAll({bool force = false, bool silent = false}) {
     _checkOwner();
+    _loadCodMemory().then((_) => _observeCod(items));
     _restoreCache(); // async, fills the list only if it is still empty
     if (_run != null) return _run!;
     if (!force && updated != null && DateTime.now().difference(updated!) < const Duration(minutes: 2)) {
@@ -279,6 +336,7 @@ class ParcelStore extends ChangeNotifier {
       updated = DateTime.now();
       fromCache = false;
       error = null;
+      _observeCod(items);
       _saveCache(force: true);
     } catch (e) {
       debugPrint('ParcelStore load failed: $e');
