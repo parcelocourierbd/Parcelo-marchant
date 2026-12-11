@@ -191,10 +191,12 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
 
   Future<List<DistrictList>> _districtsFor(int packageId) async {
     final cached = _districtsByPackage[packageId];
-    if (cached != null) return cached;
+    if (cached != null && cached.isNotEmpty) return cached;
     try {
       final m = await DistrictsService().fetchDistricts(divisionId: packageId, isFromRegister: false);
-      return _districtsByPackage[packageId] = m.districtList ?? [];
+      final l = m.districtList ?? <DistrictList>[];
+      if (l.isNotEmpty) _districtsByPackage[packageId] = l; // never remember an empty/failed answer
+      return l;
     } catch (_) {
       return [];
     }
@@ -205,7 +207,12 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
     if (!mounted || _manualPicked || _packages.isEmpty) return;
     final text = _address.text.trim();
     if (text.length < 6) return;
-    final p = AddressDetector.parse(text);
+    ParsedAddress p;
+    try {
+      p = AddressDetector.parse(text);
+    } catch (_) {
+      return;
+    }
 
     // Fill name / phone from a pasted message, only into empty boxes.
     var changed = false;
@@ -220,15 +227,15 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
     }
 
     // Which zones to look in: the chosen one, otherwise all of them.
-    final ids = _packageId != null
-        ? [_packageId!]
-        : _packages.map((e) => DataParser.toInt(e['id'])).whereType<int>().toList();
+    final allIds = _packages.map((e) => DataParser.toInt(e['id'])).whereType<int>().toList();
+    final ids = _packageId != null ? [_packageId!, ...allIds.where((e) => e != _packageId)] : allIds;
 
     int? foundPackage;
     DistrictList? foundDistrict;
+    await Future.wait(ids.map(_districtsFor));
+    if (!mounted) return;
     for (final id in ids) {
-      final list = await _districtsFor(id);
-      if (!mounted) return;
+      final list = _districtsByPackage[id] ?? const <DistrictList>[];
       DistrictList? d;
       if (p.district != null) {
         d = AddressDetector.best<DistrictList>(p.district!, list, (e) => e.name, loose: true);
@@ -330,7 +337,6 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
         _label('Delivery zone'),
         _dropdown(_packages, _packageId, (v) async {
           setState(() {
-            _manualPicked = true;
             _packageId = v;
             _districts = [];
             _areas = [];
@@ -431,7 +437,12 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
     _submitting = true;
     try {
       // Pick up orders made elsewhere (web panel, another phone) first.
-      await ParcelStore.instance.refreshRecent();
+      // Best effort only: a slow or failed refresh must never stop the order.
+      if (ParcelStore.instance.items.isNotEmpty) {
+        try {
+          await ParcelStore.instance.refreshRecent(pages: 2).timeout(const Duration(seconds: 5));
+        } catch (_) {}
+      }
       final dup = _recentDuplicate();
       if (dup != null) {
         if (!mounted) return;
