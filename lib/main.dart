@@ -163,6 +163,10 @@ void main() async {
         page: () => const ProfileScreen(initialTab: 1),
       ),
       GetPage(
+        name: '/merchant/payment-info',
+        page: () => const ProfileScreen(paymentOnly: true),
+      ),
+      GetPage(
         name: '/merchant/profile',
         page: () => const ProfileScreen(),
       ),

@@ -322,7 +322,7 @@ class _ShellDrawer extends StatelessWidget {
                 route(Icons.groups_2_outlined, 'Operators', '/merchant/operators'),
                 route(Icons.map_outlined, 'Coverage Area', '/merchant/coverage'),
                 route(Icons.headset_mic_outlined, 'Report Issue', '/merchant/support'),
-                route(Icons.credit_card_outlined, 'Payment Info', '/merchant/settings'),
+                route(Icons.credit_card_outlined, 'Payment Info', '/merchant/payment-info'),
                 route(Icons.percent_rounded, 'Promo', '/merchant/promo'),
                 route(Icons.shopping_bag_outlined, 'Packaging Poly', '/merchant/packaging'),
                 route(Icons.code_rounded, "Developer's API", '/merchant/developer-api'),

@@ -22,8 +22,16 @@ class DeliveryStatus {
     if (_risky.any(t.contains)) return DeliveryGroup.risky;
     if (_cancelled.any(t.contains)) return DeliveryGroup.cancelled;
     if (_returned.any(t.contains)) return DeliveryGroup.returned;
-    if (_delivered.any(t.contains)) return DeliveryGroup.completed;
+    if (_isDelivered(t)) return DeliveryGroup.completed;
     return DeliveryGroup.active;
+  }
+
+  /// "Delivered", "Partial delivered", "Completed"... but NOT "At Delivery HUB",
+  /// "Assigned for delivery" or "Out for delivery", which are still on the way.
+  static bool _isDelivered(String t) {
+    const onTheWay = ['assign', 'hub', 'pending', 'out for', 'on the way', 'will be', 'to be', 'ready'];
+    if (onTheWay.any(t.contains)) return false;
+    return _delivered.any(t.contains) && !(t.contains('deliver') && !t.contains('delivered'));
   }
 
   static ChipTone toneOf(DeliveryGroup g) {

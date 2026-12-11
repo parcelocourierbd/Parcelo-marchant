@@ -14,7 +14,9 @@ import 'profile_repo.dart';
 /// Reads GET api/merchant/profile, saves through api/merchant/profile/update.
 class ProfileScreen extends StatefulWidget {
   final int initialTab;
-  const ProfileScreen({super.key, this.initialTab = 0});
+  /// Opens only the payment details (menu: Payment Info).
+  final bool paymentOnly;
+  const ProfileScreen({super.key, this.initialTab = 0, this.paymentOnly = false});
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -283,7 +285,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       appBar: AppBar(
         backgroundColor: AppTokens.primary,
         foregroundColor: Colors.white,
-        title: const Text('Profile', style: TextStyle(fontWeight: FontWeight.w700)),
+        title: Text(widget.paymentOnly ? 'Payment Info' : 'Profile', style: const TextStyle(fontWeight: FontWeight.w700)),
         bottom: _saving
             ? const PreferredSize(
                 preferredSize: Size.fromHeight(3),
@@ -310,7 +312,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   child: ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.all(AppTokens.gap),
-                    children: [
+                    children: widget.paymentOnly
+                        ? [
+                            const Padding(
+                              padding: EdgeInsets.only(left: 4, bottom: 8),
+                              child: Text('How you get paid',
+                                  style: TextStyle(
+                                      fontSize: 16, fontWeight: FontWeight.w700, color: AppTokens.textMuted)),
+                            ),
+                            _payment(),
+                          ]
+                        : [
                       _header(),
                       const SizedBox(height: 12),
                       _verifyCard(),

@@ -37,6 +37,7 @@ class _DeliveriesTabState extends State<DeliveriesTab> {
   _Paid _paid = _Paid.any;
   DateTimeRange? _range;
   String? _status; // exact status title, null = any
+  String _dp = 'all'; // date quick filter: all, today, 7, 30, custom
   bool _showSummary = false;
 
   static const _tabNames = [
@@ -79,9 +80,7 @@ class _DeliveriesTabState extends State<DeliveriesTab> {
     final g = _group(p);
     switch (_tab) {
       case 1:
-        return g == DeliveryGroup.active ||
-            g == DeliveryGroup.risky ||
-            g == DeliveryGroup.noEntry;
+        return g == DeliveryGroup.active;
       case 2:
         return g == DeliveryGroup.completed;
       case 3:
@@ -146,6 +145,8 @@ class _DeliveriesTabState extends State<DeliveriesTab> {
           _noEntryBanner(),
           _searchRow(),
           const SizedBox(height: 8),
+          _dateChips(),
+          const SizedBox(height: 8),
           _summaryBlock(items),
           const SizedBox(height: 8),
           if (_error != null)
@@ -169,6 +170,67 @@ class _DeliveriesTabState extends State<DeliveriesTab> {
             ),
         ],
       ),
+    );
+  }
+
+  /// Date-wise filter, always visible: Any / Today / 7 days / 30 days / pick dates.
+  Widget _dateChips() {
+    void preset(String key, int days) {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      setState(() {
+        _dp = key;
+        _range = DateTimeRange(start: today.subtract(Duration(days: days)), end: today);
+      });
+    }
+
+    Widget chip(String label, bool on, VoidCallback tap, {IconData? icon}) => Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: ChoiceChip(
+            avatar: icon == null ? null : Icon(icon, size: 16, color: on ? Colors.white : AppTokens.textMuted),
+            label: Text(label),
+            selected: on,
+            showCheckmark: false,
+            onSelected: (_) => tap(),
+            selectedColor: AppTokens.primary,
+            backgroundColor: AppTokens.surface,
+            side: BorderSide(color: on ? AppTokens.primary : AppTokens.border),
+            labelStyle: TextStyle(
+                color: on ? Colors.white : AppTokens.text, fontWeight: FontWeight.w600, fontSize: 13),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+          ),
+        );
+    final f = DateFormat('dd MMM');
+    return SizedBox(
+      height: 40,
+      child: ListView(scrollDirection: Axis.horizontal, children: [
+        chip('Any date', _dp == 'all', () => setState(() {
+              _dp = 'all';
+              _range = null;
+            })),
+        chip('Today', _dp == 'today', () => preset('today', 0)),
+        chip('Last 7 days', _dp == '7', () => preset('7', 6)),
+        chip('Last 30 days', _dp == '30', () => preset('30', 29)),
+        chip(
+          _dp == 'custom' && _range != null ? '${f.format(_range!.start)} - ${f.format(_range!.end)}' : 'Pick dates',
+          _dp == 'custom',
+          () async {
+            final r = await showDateRangePicker(
+              context: context,
+              firstDate: DateTime(2020),
+              lastDate: DateTime.now(),
+              initialDateRange: _range,
+            );
+            if (r != null) {
+              setState(() {
+                _dp = 'custom';
+                _range = r;
+              });
+            }
+          },
+          icon: Icons.date_range,
+        ),
+      ]),
     );
   }
 
@@ -488,6 +550,7 @@ class _DeliveriesTabState extends State<DeliveriesTab> {
                     setState(() {
                       _paid = paid;
                       _range = range;
+                      _dp = range == null ? 'all' : 'custom';
                       _status = status;
                     });
                     Navigator.pop(ctx);
