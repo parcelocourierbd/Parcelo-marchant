@@ -242,27 +242,11 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen> {
     return Scaffold(
       backgroundColor: AppTokens.bg,
       appBar: AppBar(
-        backgroundColor: AppTokens.primary,
-        foregroundColor: Colors.white,
-        titleSpacing: 0,
-        title: Row(children: [
-          Flexible(
-            child: Text('CN#$_code',
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-          ),
-          IconButton(
-            icon: const Icon(Icons.copy, size: 18),
-            onPressed: () => _copy(_code, 'Consignment ID'),
-          ),
-        ]),
-        actions: [
-          _headerButton(Icons.qr_code_2, I18n.tr('Label'), p == null ? null : () => _label(p)),
-          const SizedBox(width: 6),
-          _headerButton(Icons.support_agent, I18n.tr('Support'),
-              () => Get.toNamed('/merchant/support')),
-          const SizedBox(width: 10),
-        ],
+        backgroundColor: AppTokens.bg,
+        foregroundColor: AppTokens.text,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        title: const Text('Parcel journey', style: TextStyle(fontWeight: FontWeight.w800)),
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -277,132 +261,318 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen> {
                   onRefresh: _load,
                   child: ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.all(AppTokens.gap),
+                    padding: const EdgeInsets.fromLTRB(AppTokens.gap, 4, AppTokens.gap, 24),
                     children: [
-                      _summary(p),
-                      const SizedBox(height: 12),
+                      _hero(p),
+                      const SizedBox(height: 14),
+                      _receipt(p),
+                      const SizedBox(height: 14),
                       _actions(p),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 14),
                       _recipient(p),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 14),
                       _rider(p),
                       if ((p.note ?? '').trim().isNotEmpty) ...[
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 14),
                         _note(p),
                       ],
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 14),
                       _timeline(),
-                      const SizedBox(height: 24),
                     ],
                   ),
                 ),
     );
   }
 
-  Widget _headerButton(IconData icon, String label, VoidCallback? onTap) {
-    return OutlinedButton.icon(
-      onPressed: onTap,
-      icon: Icon(icon, size: 16),
-      label: Text(label, style: const TextStyle(fontSize: 12)),
-      style: OutlinedButton.styleFrom(
-        foregroundColor: Colors.white,
-        side: const BorderSide(color: Colors.white70),
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        minimumSize: const Size(0, 34),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+  // ---- journey stage -----------------------------------------------------------
+  static const _stages = ['Booked', 'Picked up', 'At hub', 'On the way', 'Delivered'];
+
+  /// 0..4, from the current status and everything written in the tracking log.
+  int _stage(Parcel p) {
+    final texts = <String>[_statusTitle(p), for (final t in _data?.trackInfos ?? <TrackInfo>[]) t.note ?? ''];
+    var best = 0;
+    for (final raw in texts) {
+      final t = raw.toLowerCase();
+      var st = 0;
+      if (t.contains('out for') || t.contains('assign') || t.contains('rider') || t.contains('on the way')) {
+        st = 3;
+      } else if (t.contains('hub') || t.contains('transit') || t.contains('sort') || t.contains('warehouse')) {
+        st = 2;
+      } else if (t.contains('pick') || t.contains('received')) {
+        st = 1;
+      } else if (t.contains('deliver') && !t.contains('hub')) {
+        st = 4;
+      }
+      if (st > best) best = st;
+    }
+    if (DeliveryStatus.groupOf(_statusTitle(p)) == DeliveryGroup.completed) return 4;
+    return best;
+  }
+
+  Widget _heroButton(IconData icon, String label, VoidCallback? onTap) {
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Column(children: [
+            Icon(icon, color: Colors.white, size: 20),
+            const SizedBox(height: 3),
+            Text(label, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
+          ]),
+        ),
       ),
     );
   }
 
-  Widget _kv(String k, String v) => Expanded(
+  Widget _hero(Parcel p) {
+    final title = _statusTitle(p);
+    final group = DeliveryStatus.groupOf(title);
+    final lost = group == DeliveryGroup.returned || group == DeliveryGroup.cancelled;
+    final stage = _stage(p);
+    final dark = lost ? const [Color(0xFF7F1D1D), Color(0xFFB91C1C)] : const [Color(0xFF03402F), AppTokens.primary];
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(26),
+        gradient: LinearGradient(colors: dark, begin: Alignment.topLeft, end: Alignment.bottomRight),
+      ),
+      child: Stack(children: [
+        Positioned(
+          right: -40,
+          top: -40,
+          child: Container(
+            width: 150,
+            height: 150,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white.withValues(alpha: 0.09), width: 22),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              InkWell(
+                onTap: () => _copy(p.trackingCode ?? _code, 'Consignment ID'),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(20)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Text('CN# ${p.trackingCode ?? _code}',
+                        style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w700)),
+                    const SizedBox(width: 6),
+                    const Icon(Icons.copy_rounded, size: 13, color: Colors.white70),
+                  ]),
+                ),
+              ),
+              const Spacer(),
+              if (p.merchantpayStatus == '1')
+                const StatusChip('Paid', tone: ChipTone.success),
+            ]),
+            const SizedBox(height: 14),
+            Text(title,
+                style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w800, height: 1.1)),
+            const SizedBox(height: 4),
+            Text('Booked ${_fmt(p.createdAt)}',
+                style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+            const SizedBox(height: 18),
+            if (lost)
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(14)),
+                child: Row(children: [
+                  const Icon(Icons.undo_rounded, color: Colors.white),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                        group == DeliveryGroup.returned
+                            ? 'This parcel is coming back to you.'
+                            : 'This parcel was cancelled.',
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+                  ),
+                ]),
+              )
+            else
+              _journey(stage),
+            const SizedBox(height: 16),
+            Row(children: [
+              _heroButton(Icons.qr_code_2_rounded, I18n.tr('Label'), () => _label(p)),
+              const SizedBox(width: 8),
+              _heroButton(Icons.call_rounded, 'Call', () => _callRecipient(p)),
+              const SizedBox(width: 8),
+              _heroButton(Icons.support_agent_rounded, I18n.tr('Support'), () => Get.toNamed('/merchant/support')),
+            ]),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  Future<void> _callRecipient(Parcel p) async {
+    final n = _phone(p.recipientPhone);
+    if (n.isEmpty) return;
+    try {
+      await launchUrl(Uri.parse('tel:$n'));
+    } catch (_) {}
+  }
+
+  /// Five stops on a route. The courier badge sits on the current stop.
+  Widget _journey(int stage) {
+    const red = Color(0xFFF42B45); // the red speed line of the logo
+    return Column(children: [
+      SizedBox(
+        height: 38,
+        child: Row(children: [
+          for (var i = 0; i < _stages.length; i++) ...[
+            if (i > 0)
+              Expanded(
+                child: Container(
+                  height: 3,
+                  decoration: BoxDecoration(
+                    color: i <= stage ? Colors.white : Colors.white24,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+            if (i == stage)
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: red,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 3),
+                ),
+                child: Icon(i == 4 ? Icons.check_rounded : Icons.two_wheeler_rounded, color: Colors.white, size: 20),
+              )
+            else
+              Container(
+                width: 18,
+                height: 18,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: i < stage ? Colors.white : Colors.transparent,
+                  border: Border.all(color: i < stage ? Colors.white : Colors.white54, width: 2),
+                ),
+                child: i < stage ? const Icon(Icons.check, size: 12, color: AppTokens.primaryDark) : null,
+              ),
+          ],
+        ]),
+      ),
+      const SizedBox(height: 6),
+      Row(children: [
+        for (var i = 0; i < _stages.length; i++)
+          Expanded(
+            child: Text(_stages[i],
+                textAlign: i == 0 ? TextAlign.left : (i == _stages.length - 1 ? TextAlign.right : TextAlign.center),
+                style: TextStyle(
+                    color: i <= stage ? Colors.white : Colors.white54,
+                    fontSize: 10.5,
+                    fontWeight: i == stage ? FontWeight.w800 : FontWeight.w500)),
+          ),
+      ]),
+    ]);
+  }
+
+  Widget _stub(String k, String v) => Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(k, style: const TextStyle(color: AppTokens.textMuted, fontSize: 12)),
-          const SizedBox(height: 3),
-          Text(v, style: const TextStyle(fontWeight: FontWeight.w600)),
+          Text(k, style: const TextStyle(color: AppTokens.textMuted, fontSize: 11.5)),
+          const SizedBox(height: 2),
+          Text(v, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
         ]),
       );
 
-  Widget _summary(Parcel p) {
-    final title = _statusTitle(p);
-    final tone = DeliveryStatus.toneOf(DeliveryStatus.groupOf(title));
-    final paid = p.merchantpayStatus;
-    return AppCard(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          const Text('Status', style: TextStyle(color: AppTokens.textMuted)),
-          const SizedBox(width: 8),
-          StatusChip(title, tone: tone),
-          if (paid == '1') ...[
-            const SizedBox(width: 6),
-            const StatusChip('Paid', tone: ChipTone.success),
-          ],
-          const Spacer(),
-          Text('COD: ${_money(p.cod)}',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-        ]),
-        Builder(builder: (_) {
-          final was = ParcelStore.instance.codBeforeCancel(p.trackingCode, p.cod);
-          if (was <= 0) return const SizedBox.shrink();
-          return Align(
-            alignment: Alignment.centerRight,
-            child: Text('Amount before cancel: ${_money(was)}',
-                style: const TextStyle(color: AppTokens.danger, fontWeight: FontWeight.w600)),
-          );
-        }),
-        const SizedBox(height: 14),
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          _kv('Booking date', _fmt(p.createdAt)),
-          _kv('Invoice', (p.invoiceNo ?? p.paymentInvoice ?? '-').toString()),
-          _kv('Weight', '${p.productWeight ?? '-'} KG'),
-        ]),
-        const SizedBox(height: 14),
-        Row(children: [
-          Expanded(
-            child: Text('Tracking code: ${p.trackingCode ?? _code}',
-                style: const TextStyle(color: AppTokens.textMuted, fontSize: 13)),
-          ),
-          InkWell(
-            onTap: () => _copy(p.trackingCode ?? _code, 'Tracking code'),
-            child: const Padding(
-                padding: EdgeInsets.all(4),
-                child: Icon(Icons.copy, size: 16, color: AppTokens.primary)),
-          ),
-        ]),
-        const SizedBox(height: 8),
-        const Text('Tracking link', style: TextStyle(fontSize: 13)),
-        const SizedBox(height: 4),
-        InkWell(
-          onTap: () => setState(() => _showLink = !_showLink),
-          child: _showLink
-              ? Row(children: [
-                  Expanded(
-                    child: Text(_trackUrl,
-                        style: const TextStyle(color: AppTokens.info, fontSize: 13)),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.copy, size: 16, color: AppTokens.primary),
-                    onPressed: () => _copy(_trackUrl, 'Tracking link'),
-                  ),
-                ])
-              : const Row(children: [
-                  Text('Tap to see', style: TextStyle(color: AppTokens.textMuted)),
-                  SizedBox(width: 6),
-                  Icon(Icons.visibility_outlined, size: 18, color: AppTokens.textMuted),
-                ]),
+  /// Ticket-style summary: details on top, a tear line, then the money.
+  Widget _receipt(Parcel p) {
+    final was = ParcelStore.instance.codBeforeCancel(p.trackingCode, p.cod);
+    final hasCodFee = (num.tryParse(p.codCharge ?? '') ?? 0) > 0;
+    return Container(
+      decoration: BoxDecoration(
+        color: AppTokens.surface,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: AppTokens.border),
+      ),
+      child: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            _stub('Invoice', (p.invoiceNo ?? p.paymentInvoice ?? '-').toString()),
+            _stub('Weight', '${p.productWeight ?? '-'} kg'),
+            _stub('Cash to collect', _money(p.cod)),
+          ]),
         ),
-        const SizedBox(height: 14),
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            border: Border.all(color: AppTokens.border),
-            borderRadius: BorderRadius.circular(10),
+        Row(children: [
+          Container(
+            width: 12,
+            height: 24,
+            decoration: const BoxDecoration(
+              color: AppTokens.bg,
+              borderRadius: BorderRadius.horizontal(right: Radius.circular(12)),
+            ),
           ),
+          const Expanded(child: _Tear()),
+          Container(
+            width: 12,
+            height: 24,
+            decoration: const BoxDecoration(
+              color: AppTokens.bg,
+              borderRadius: BorderRadius.horizontal(left: Radius.circular(12)),
+            ),
+          ),
+        ]),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
           child: Column(children: [
+            if (was > 0)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: _feeRow('Amount before cancel', _money(was)),
+              ),
             _feeRow('Delivery charge', _money(p.deliveryCharge)),
-            if (num.tryParse(p.codCharge ?? '') != null && num.parse(p.codCharge!) > 0)
-              _feeRow('COD charge', _money(p.codCharge)),
-            const Divider(height: 18),
-            _feeRow('You receive', _money(_receive(p)), strong: true),
+            if (hasCodFee) _feeRow('COD charge', _money(p.codCharge)),
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(color: AppTokens.primarySoft, borderRadius: BorderRadius.circular(14)),
+              child: Row(children: [
+                const Expanded(
+                  child: Text('You receive', style: TextStyle(fontWeight: FontWeight.w700, color: AppTokens.primaryDark)),
+                ),
+                Text(_money(_receive(p)),
+                    style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppTokens.primaryDark)),
+              ]),
+            ),
+            const SizedBox(height: 12),
+            InkWell(
+              onTap: () => setState(() => _showLink = !_showLink),
+              child: Row(children: [
+                const Icon(Icons.link_rounded, size: 18, color: AppTokens.textMuted),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(_showLink ? _trackUrl : 'Customer tracking link',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: _showLink ? AppTokens.info : AppTokens.textMuted, fontSize: 13)),
+                ),
+                if (_showLink)
+                  InkWell(
+                    onTap: () => _copy(_trackUrl, 'Tracking link'),
+                    child: const Padding(
+                        padding: EdgeInsets.all(4), child: Icon(Icons.copy_rounded, size: 16, color: AppTokens.primary)),
+                  )
+                else
+                  const Icon(Icons.visibility_outlined, size: 18, color: AppTokens.textMuted),
+              ]),
+            ),
           ]),
         ),
       ]),
@@ -574,59 +744,77 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen> {
     items.sort((a, b) => (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)));
     return AppCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Tracking',
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+        Row(children: [
+          const Expanded(
+            child: Text('Journey log', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+          ),
+          Text('${items.length} updates', style: const TextStyle(color: AppTokens.textMuted, fontSize: 12.5)),
+        ]),
         const SizedBox(height: 14),
-        if (items.isEmpty)
-          const Text('No tracking updates yet.',
-              style: TextStyle(color: AppTokens.textMuted)),
+        if (items.isEmpty) const Text('No tracking updates yet.', style: TextStyle(color: AppTokens.textMuted)),
         for (var i = 0; i < items.length; i++) _step(items[i], i == 0, i == items.length - 1),
       ]),
     );
   }
 
+  /// Time on the left, a rail with square stops, the event on the right.
   Widget _step(TrackInfo t, bool first, bool last) {
-    final note = t.note ?? '';
-    final lower = note.toLowerCase();
-    IconData icon = Icons.check;
-    if (lower.contains('deliver')) {
-      icon = Icons.inventory_2_outlined;
-    } else if (lower.contains('rider') || lower.contains('assign')) {
-      icon = Icons.two_wheeler;
-    } else if (lower.contains('cancel') || lower.contains('return')) {
-      icon = Icons.undo;
-    }
+    final d = t.createdAt?.toLocal();
     return IntrinsicHeight(
       child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         SizedBox(
-          width: 40,
-          child: Column(children: [
-            CircleAvatar(
-              radius: 16,
-              backgroundColor: first ? AppTokens.primary : AppTokens.primarySoft,
-              child: Icon(icon, size: 17, color: first ? Colors.white : AppTokens.primary),
-            ),
-            if (!last)
-              Expanded(
-                child: Container(width: 2, color: AppTokens.border),
-              ),
+          width: 62,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text(d == null ? '-' : DateFormat('hh:mm a').format(d),
+                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: first ? AppTokens.primary : AppTokens.text)),
+            Text(d == null ? '' : DateFormat('dd MMM').format(d),
+                style: const TextStyle(fontSize: 11.5, color: AppTokens.textMuted)),
           ]),
         ),
-        const SizedBox(width: 10),
+        SizedBox(
+          width: 28,
+          child: Column(children: [
+            const SizedBox(height: 3),
+            Container(
+              width: first ? 14 : 10,
+              height: first ? 14 : 10,
+              decoration: BoxDecoration(
+                color: first ? AppTokens.primary : AppTokens.surface,
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(color: first ? AppTokens.primary : AppTokens.textMuted, width: 2),
+              ),
+            ),
+            if (!last) Expanded(child: Container(width: 2, color: AppTokens.border)),
+          ]),
+        ),
         Expanded(
           child: Padding(
-            padding: EdgeInsets.only(bottom: last ? 0 : 18),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(note,
-                  style: TextStyle(
-                      fontSize: 15, fontWeight: first ? FontWeight.w700 : FontWeight.w500)),
-              const SizedBox(height: 3),
-              Text(_fmt(t.createdAt),
-                  style: const TextStyle(color: AppTokens.primary, fontSize: 13)),
-            ]),
+            padding: EdgeInsets.only(bottom: last ? 0 : 16),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(
+                color: first ? AppTokens.primarySoft : AppTokens.bg,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(t.note ?? '',
+                  style: TextStyle(fontSize: 14.5, fontWeight: first ? FontWeight.w700 : FontWeight.w500)),
+            ),
           ),
         ),
       ]),
     );
   }
+}
+
+/// Dashed tear line of the ticket.
+class _Tear extends StatelessWidget {
+  const _Tear();
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (_, c) {
+        final n = (c.maxWidth / 9).floor();
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [for (var i = 0; i < n; i++) Container(width: 5, height: 2, color: AppTokens.border)],
+        );
+      });
 }
