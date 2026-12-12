@@ -158,12 +158,31 @@ class _EditState extends State<QuickTechIT_EditParcel> {
         if (_dist != null) 'district_id': '${_dist!.id}',
         if (_area != null) 'area_id': '${_area!.id}',
       };
-      final r = await http.post(
-        Uri.parse('${MerchantNetwork.rootUrl}api/merchant/parcelnoteupdate'),
-        headers: {'id': id, 'Accept': 'application/json'},
-        body: body,
-      );
-      if (r.statusCode >= 400) throw Exception('status ${r.statusCode}');
+      Future<http.Response> send(Map<String, String> b) => http.post(
+            Uri.parse('${MerchantNetwork.rootUrl}api/merchant/parcelnoteupdate'),
+            headers: {'id': id, 'Accept': 'application/json'},
+            body: b,
+          ).timeout(const Duration(seconds: 25));
+      var r = await send(body);
+      if (r.statusCode >= 400) {
+        // The server may refuse unknown fields: retry with what it always accepted.
+        final basic = {
+          'parcel_id': body['parcel_id']!,
+          'recipientPhone': body['recipientPhone']!,
+          'note': body['note']!,
+        };
+        final r2 = await send(basic);
+        if (r2.statusCode >= 400) {
+          var msg = r.body;
+          try {
+            final j = json.decode(r.body);
+            if (j is Map && j['message'] != null) msg = j['message'].toString();
+          } catch (_) {}
+          if (msg.length > 160) msg = msg.substring(0, 160);
+          throw Exception('Server said ${r.statusCode}: $msg');
+        }
+        r = r2;
+      }
 
       // Read it back: what did the server really keep?
       final fresh = (await TrackParcelService().getData(_code)).parcel;
@@ -204,10 +223,11 @@ class _EditState extends State<QuickTechIT_EditParcel> {
         );
         if (mounted) Get.back();
       }
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
-      Get.snackbar('Error', 'Could not update the parcel. Check your connection.',
+      final why = e.toString().replaceFirst('Exception: ', '');
+      Get.snackbar('Error', 'Could not update the parcel. $why',
           snackPosition: SnackPosition.BOTTOM, backgroundColor: AppTokens.danger, colorText: Colors.white);
     }
   }

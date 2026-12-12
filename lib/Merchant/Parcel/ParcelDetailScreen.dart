@@ -1,6 +1,11 @@
 import '../../core/parcel_store.dart';
 import 'package:share_plus/share_plus.dart';
 import 'dart:async';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import '../../GlobalUtils/data_parser.dart';
+import 'services/districts_service.dart';
+import 'services/get_are_service.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -37,6 +42,8 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen> {
   bool _loading = true;
   bool _failed = false;
   bool _showLink = false;
+  String? _distName;
+  String? _areaName;
 
   Timer? _timer;
 
@@ -69,6 +76,7 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen> {
         _failed = d.parcel == null;
         _loading = false;
       });
+      if (d.parcel != null) _resolveGeo(d.parcel!);
     } catch (_) {
       if (!mounted || silent) return;
       setState(() {
@@ -76,6 +84,40 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen> {
         _loading = false;
       });
     }
+  }
+
+  /// The tracking call only has district / thana ids: look the names up.
+  Future<void> _resolveGeo(Parcel p) async {
+    final did = int.tryParse(p.upDistrictId ?? '');
+    final aid = int.tryParse(p.areaId ?? '');
+    if (did == null) return;
+    try {
+      final r = await http.get(Uri.parse('${MerchantNetwork.rootUrl}api/merchant/delivery-items'));
+      final packages = (json.decode(r.body)['packages'] ?? []) as List;
+      String? dn;
+      for (final pk in packages) {
+        final id = DataParser.toInt(pk['id']);
+        if (id == null) continue;
+        try {
+          final m = await DistrictsService().fetchDistricts(divisionId: id, isFromRegister: false);
+          for (final d in m.districtList ?? []) {
+            if (d.id == did) dn = (d.name ?? '').toString();
+          }
+        } catch (_) {}
+        if (dn != null) break;
+      }
+      String? an;
+      if (aid != null) {
+        final m = await GetAreaService().fetchGetArea(districtId: did);
+        for (final a in m.areaList ?? []) {
+          if (a.id == aid) an = (a.name ?? '').toString();
+        }
+      }
+      if (mounted) setState(() {
+        _distName = dn;
+        _areaName = an;
+      });
+    } catch (_) {}
   }
 
   // ---- helpers -------------------------------------------------------------
@@ -652,8 +694,8 @@ class _ParcelDetailScreenState extends State<ParcelDetailScreen> {
     final canEdit = g == DeliveryGroup.active || g == DeliveryGroup.risky || g == DeliveryGroup.noEntry;
     // District and thana names come from the parcel list (the tracking call has only their ids).
     final listed = ParcelStore.instance.items.firstWhereOrNull((e) => e.trackingCode == (p.trackingCode ?? _code));
-    final district = (listed?.district?.name ?? '').trim();
-    final thana = (listed?.area?.name ?? '').trim();
+    final district = (_distName ?? listed?.district?.name ?? '').trim();
+    final thana = (_areaName ?? listed?.area?.name ?? '').trim();
     final name = (p.recipientName ?? '').trim();
     final phone = _phone(p.recipientPhone);
     return Container(
