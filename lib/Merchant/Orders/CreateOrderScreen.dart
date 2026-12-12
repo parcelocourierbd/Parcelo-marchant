@@ -477,7 +477,7 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
   }
 
   Future<void> _create() async {
-    await MerchantNetwork().createRedBugParcel(
+    final ok = await MerchantNetwork().createRedBugParcel(
       cod: _cod.text,
       selfPrice: _merchantOrderId.text,
       recipientName: _name.text,
@@ -492,8 +492,13 @@ class _CreateOrderScreenState extends State<CreateOrderScreen> {
       areaId: _areaId?.toString(),
       package: _packageId.toString(),
     );
-    // Show the new order (and updated counts) right away.
-    ParcelStore.instance.refreshRecent();
+    if (!ok) return;
+    // Show the new order (and updated counts) right away; once more shortly
+    // after in case the server was a moment late.
+    try {
+      await ParcelStore.instance.refreshRecent().timeout(const Duration(seconds: 8));
+    } catch (_) {}
+    Future.delayed(const Duration(seconds: 3), () => ParcelStore.instance.refreshRecent());
   }
 
   /// The create API has no quantity / item-description fields, so they are

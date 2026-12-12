@@ -962,7 +962,7 @@ final registrationController = Get.put(QuickTechRegistrationController());
     }).show();
   }
 
- Future<void> createRedBugParcel({
+ Future<bool> createRedBugParcel({
    String? cod,
    String? selfPrice,
    String? name,
@@ -1072,8 +1072,7 @@ final registrationController = Get.put(QuickTechRegistrationController());
            Get.back();
          },
        ).show();
-
-
+       return true;
      }
 
      else {
@@ -1098,6 +1097,7 @@ final registrationController = Get.put(QuickTechRegistrationController());
          Get.back();
        }
      ).show();
+     return false;
    }
  }
 

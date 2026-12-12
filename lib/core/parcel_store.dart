@@ -239,7 +239,13 @@ class ParcelStore extends ChangeNotifier {
   /// changed parcels are replaced, brand new ones are added on top.
   Future<void> refreshRecent({int pages = 4}) async {
     _checkOwner();
-    if (_run != null) return;
+    // A load already running may have started before the new order existed:
+    // wait for it, then read the newest pages again.
+    if (_run != null) {
+      try {
+        await _run;
+      } catch (_) {}
+    }
     if (items.isEmpty) return loadAll(force: true, silent: true);
     try {
       final net = MerchantNetwork();
